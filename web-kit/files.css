@@ -1,0 +1,293 @@
+/* Base component styles for the installed app.
+ *
+ * Measured off the published File page (computed styles at 390px and at desktop) so the hosted
+ * build keeps the same shape: 24px card padding on a phone, a 28px Naskh title, hairline rows,
+ * 4px buttons on a cream ground. Colours come from the app's own tokens in style.css, which
+ * loads after this file, so both the light and the dark palettes keep working.
+ */
+
+:root {
+    --file-font-text: 'SF Arabic', 'Noto Sans Arabic', 'Geeza Pro', 'Segoe UI', Tahoma, sans-serif;
+    --file-font-display: 'Noto Naskh Arabic', 'SF Arabic', 'Geeza Pro', 'Segoe UI', serif;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    background: var(--ds-page, #f3eee2);
+    color: var(--ds-ink, #14241c);
+    font-family: var(--file-font-text);
+    -webkit-text-size-adjust: 100%;
+}
+
+#root {
+    min-height: 100%;
+}
+
+.file-card {
+    background: var(--ds-page, #f3eee2);
+    color: var(--ds-ink, #14241c);
+    font-family: var(--file-font-text);
+    font-size: 15px;
+    line-height: 24px;
+    font-weight: 350;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+    padding: 24px;
+    margin: 0 auto;
+    max-width: 760px;
+    box-sizing: border-box;
+}
+
+@media (min-width: 900px) {
+    .file-card {
+        padding: 36px;
+    }
+}
+
+.file-header {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.file-title {
+    margin: 0;
+    font-family: var(--file-font-display);
+    font-size: 28px;
+    line-height: 1.1;
+    font-weight: 600;
+}
+
+@media (min-width: 900px) {
+    .file-title {
+        font-size: 36px;
+    }
+}
+
+.file-fact {
+    margin: 0;
+    font-size: 15px;
+    line-height: 24px;
+    color: var(--ds-ink-2, rgba(20, 36, 28, 0.76));
+}
+
+.file-group {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.file-group-heading {
+    margin: 0;
+    font-family: var(--file-font-display);
+    font-size: 21px;
+    line-height: 1.1;
+    font-weight: 600;
+}
+
+.file-group-label {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ds-ink-2, rgba(20, 36, 28, 0.76));
+}
+
+.file-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.file-row {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--ds-hairline, rgba(20, 36, 28, 0.13));
+}
+
+.file-row:last-child {
+    border-bottom: 0;
+}
+
+.file-row-body {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.file-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.file-strong {
+    font-weight: 600;
+}
+
+.file-row-detail {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ds-ink-2, rgba(20, 36, 28, 0.76));
+}
+
+.file-row-value,
+.file-known {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.file-known {
+    color: var(--ds-teal, #0f5b46);
+}
+
+.file-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    margin: 0;
+}
+
+.file-fact-pair {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.file-fact-label {
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--ds-ink-3, rgba(20, 36, 28, 0.56));
+}
+
+.file-fact-value {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.file-caption {
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--ds-ink-2, rgba(20, 36, 28, 0.76));
+}
+
+.file-paragraph {
+    margin: 0;
+}
+
+.file-callout {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    border: 1px solid var(--ds-hairline, rgba(20, 36, 28, 0.13));
+    border-radius: 10px;
+    background: var(--ds-success-wash, rgba(15, 91, 70, 0.1));
+}
+
+.file-callout-title {
+    margin: 0;
+    font-weight: 600;
+}
+
+.file-callout-body {
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--ds-ink-2, rgba(20, 36, 28, 0.76));
+}
+
+.file-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    box-sizing: border-box;
+    border-radius: 4px;
+    border: 1px solid var(--ds-hairline, rgba(20, 36, 28, 0.13));
+    background: var(--ds-background-1, #fdfaf3);
+    color: var(--ds-ink, #14241c);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: var(--ds-shadow-control, 0 1px 2px rgba(20, 36, 28, 0.08));
+    -webkit-tap-highlight-color: transparent;
+}
+
+.file-button.is-compact {
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 14px;
+}
+
+.file-button[data-variant='primary'] {
+    background: var(--ds-teal, #0f5b46);
+    border-color: transparent;
+    color: var(--ds-on-primary, #fdfaf3);
+}
+
+.file-button[data-variant='ghost'] {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--ds-teal, #0f5b46);
+}
+
+.file-button[aria-pressed='true'] {
+    background: var(--ds-teal, #0f5b46);
+    border-color: transparent;
+    color: var(--ds-on-primary, #fdfaf3);
+    box-shadow: none;
+}
+
+.file-button[aria-pressed='true'][data-variant='ghost'] {
+    background: var(--ds-success-wash, rgba(15, 91, 70, 0.1));
+    color: var(--ds-teal, #0f5b46);
+}
+
+.file-button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.file-control {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.file-control-label {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ds-ink-2, rgba(20, 36, 28, 0.76));
+}
+
+.file-choice-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.file-field {
+    min-height: 40px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border-radius: 4px;
+    border: 1px solid var(--ds-hairline, rgba(20, 36, 28, 0.13));
+    background: var(--ds-background-1, #fdfaf3);
+    color: var(--ds-ink, #14241c);
+    font: inherit;
+    font-size: 16px;
+}
+
+.file-field:focus {
+    outline: 2px solid var(--ds-teal, #0f5b46);
+    outline-offset: 1px;
+}

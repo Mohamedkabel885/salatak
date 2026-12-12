@@ -1,0 +1,9 @@
+{
+    "appId": "com.salatak.app",
+    "appName": "صلاتك",
+    "webDir": "dist",
+    "android": {
+        "allowMixedContent": false,
+        "backgroundColor": "#0a1210"
+    }
+}

@@ -1,0 +1,73 @@
+name: android
+
+# One push to main builds the APK. The web build is the same one the site serves; the wrapper only
+# adds the native side (alarms, the adhan service, the notification actions).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build the web app
+        run: npm run build
+
+      - name: Copy the web build into the wrapper
+        run: npx cap sync android
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleDebug assembleRelease --no-daemon 2>&1 | tee /tmp/gradle.log
+
+      - name: Publish the build log when it fails
+        if: failure()
+        run: |
+          mkdir -p /tmp/logrepo && cd /tmp/logrepo
+          git init -q -b ci-log
+          cp /tmp/gradle.log gradle.log 2>/dev/null || true
+          git add -A
+          git -c user.email=ci@local -c user.name=ci commit -qm "gradle log"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-log
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: salatak-apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+
+      - name: Publish the installable APK
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: صلاتك APK
+          body: أحدث نسخة APK، مبنية تلقائيا من آخر push على main.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

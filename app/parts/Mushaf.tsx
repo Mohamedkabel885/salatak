@@ -1,0 +1,518 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { PAGES } from '../data/pages';
+import { BASMALA, SURAHS } from '../data/quran';
+import { AYAHS, PAGE_INFO, TOTAL_PAGES, juzName } from '../lib/quran';
+import type { Lang, Strings } from '../lib/i18n';
+
+export { arabicNumber } from '../lib/arabic';
+import { arabicNumber } from '../lib/arabic';
+
+// The ayah number: one thin ring with the number inside, sized in the stylesheet by how many
+// digits the number has (data-digits), because a fixed ring only has room for so much ink.
+export function AyahMark({ n }: { n: number }) {
+    return (
+        <span className="ms-mark" aria-hidden="true" data-digits={String(n).length}>
+            <span className="ms-mark-num">{arabicNumber(n)}</span>
+        </span>
+    );
+}
+
+type Token =
+    | { kind: 'word'; text: string; surah: number; ayah: number }
+    | { kind: 'end'; n: number; surah: number };
+
+type Line = { kind: 'band'; surah: number } | { kind: 'basmala'; surah: number } | { kind: 'line'; tokens: Token[] };
+
+function layout(page: number): Line[] {
+    const lines = PAGES[page - 1].l;
+    let firstEnd: number | null = null;
+    for (const line of lines) {
+        for (const token of line) {
+            if (typeof token === 'number') {
+                firstEnd = token;
+                break;
+            }
+        }
+        if (firstEnd !== null) break;
+    }
+    let surah = PAGE_INFO[page - 1].surah;
+    let ayah = (firstEnd ?? 1) - 1;
+    // A word opens an ayah only right after that ayah's marker or at the top of the page; the
+    // flag belongs to the page, not to a line, or every line that starts inside the same ayah
+    // would mark it again.
+    let opens = true;
+    return lines.map((line) => {
+        const head = typeof line[0] === 'string' ? (line[0] as string) : '';
+        if (head.charCodeAt(0) === 35) {
+            const n = Number(head.slice(2));
+            if (head[1] === 'h') {
+                surah = n;
+                ayah = 0;
+                opens = true;
+                return { kind: 'band', surah: n };
+            }
+            // A surah that starts part-way down the page numbers its ayahs from one again.
+            surah = n;
+            ayah = 0;
+            opens = true;
+            return { kind: 'basmala', surah: n };
+        }
+        const tokens: Token[] = [];
+        line.forEach((token) => {
+            if (typeof token === 'number') {
+                tokens.push({ kind: 'end', n: token, surah });
+                ayah = token;
+                opens = true;
+                return;
+            }
+            // The source carries its own ۞ inside some words, but only at 199 of the 240
+            // quarters. Those are dropped and the quarter is drawn from the Tanzil table instead,
+            // at the word that actually opens it.
+            const text = token.replace(/\u06de\s*/g, '').trim();
+            if (!text) return;
+            const n = ayah + 1;
+            tokens.push({ kind: 'word', text, surah, ayah: n });
+            opens = false;
+        });
+        return { kind: 'line', tokens };
+    });
+}
+
+type PageProps = {
+    s: Strings;
+    lang: Lang;
+    page: number;
+    active: { surah: number; from: number; to: number } | null;
+    onAyah: (surah: number, ayah: number) => void;
+    /** A long press: marks the place instead of opening the ayah options. */
+    onHold?: (surah: number, ayah: number) => void;
+    /** Opens the surah index from the page itself; the head name is the door to it. */
+    onIndex?: () => void;
+};
+
+export function MushafPage({ s, lang, page, active, onAyah, onHold, onIndex }: PageProps) {
+    const boxRef = useRef<HTMLDivElement>(null);
+    const [size, setSize] = useState(19);
+    const [ready, setReady] = useState(false);
+    const [tick, setTick] = useState(0);
+    const info = PAGE_INFO[page - 1];
+    const lines = useMemo(() => layout(page), [page]);
+    // Al-Fatihah and Al-Baqarah's opening page are drawn the way the printed sheet is: every line
+    // runs the full width of the page, edge to edge, so the page reads as a rectangle rather than
+    // a ragged oval. The short last line of those two pages sits centred, where the print ends it.
+    const centredLast = page === 1 || page === 2;
+
+    // Holding an ayah opens its options, and a plain tap does nothing at all, the same as the
+    // ayah-by-ayah list. A phone fires its click when the finger lifts, after the hold already
+    // opened the sheet, so the press that opened it has to swallow that click.
+    const holdRef = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
+
+    const clearHold = () => {
+        if (holdRef.current.timer !== null) {
+            window.clearTimeout(holdRef.current.timer);
+            holdRef.current.timer = null;
+        }
+    };
+
+    useEffect(() => clearHold, []);
+
+    // Half a second is the usual hold, and it leaves a normal tap well clear of it.
+    const startHold = (surah: number, ayah: number) => {
+        clearHold();
+        holdRef.current.fired = false;
+        holdRef.current.timer = window.setTimeout(() => {
+            holdRef.current.timer = null;
+            holdRef.current.fired = true;
+            (onHold ?? onAyah)(surah, ayah);
+        }, 500);
+    };
+
+    const tapAyah = (surah: number, ayah: number) => {
+        // The click that follows a hold belongs to that hold, however long he kept his
+        // finger down; the next press resets the flag, so no later tap is ever swallowed.
+        if (holdRef.current.fired) {
+            holdRef.current.fired = false;
+            return;
+        }
+        // A plain tap opens the same options the hold does, so the ayah is never a dead target.
+        onAyah(surah, ayah);
+    };
+
+    useEffect(() => {
+        const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+        if (!fonts) {
+            setReady(true);
+            return undefined;
+        }
+        let alive = true;
+        fonts.ready.then(() => {
+            if (alive) setReady(true);
+        });
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    // Refit whenever the page box changes width: rotation to landscape, a resized window,
+    // or the font-size control widening the page.
+    useEffect(() => {
+        const onResize = () => setTick((value) => value + 1);
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', onResize);
+        const box = boxRef.current;
+        const Observer = (window as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+        const observer = Observer && box ? new Observer(onResize) : null;
+        if (observer && box) observer.observe(box);
+        return () => {
+            window.removeEventListener('resize', onResize);
+            window.removeEventListener('orientationchange', onResize);
+            if (observer) observer.disconnect();
+        };
+    }, []);
+
+    // The Uthmanic face can settle a moment after the first paint on a phone, so the fit is run
+    // again once the fonts have had time to arrive. Without it a line can end up wider than the
+    // page, and a line that overflows cannot be spread to the full width.
+    useEffect(() => {
+        const timers = [300, 1200].map((delay) => window.setTimeout(() => setTick((value) => value + 1), delay));
+        return () => timers.forEach((timer) => window.clearTimeout(timer));
+    }, [page]);
+
+    // Fit the page: every line is drawn at a reference size that overflows, its natural width
+    // measured, and the page font set so the longest line just fills the width. That keeps the
+    // printed line breaks intact and guarantees nothing is clipped on a narrow phone.
+    useLayoutEffect(() => {
+        const box = boxRef.current;
+        if (!box) return;
+        const avail = box.clientWidth;
+        if (!avail) return;
+        const previous = box.style.fontSize;
+        box.style.fontSize = '100px';
+        let widest = 0;
+        box.querySelectorAll<HTMLElement>('.ms-line').forEach((el) => {
+            widest = Math.max(widest, el.scrollWidth);
+        });
+        box.style.fontSize = previous;
+        if (!widest) return;
+        // The longest printed line fills the page width and every other line is stretched to
+        // the same width, the way the printed page justifies. The size is driven by the width,
+        // so a rotated phone (landscape) gets larger type instead of stretched word gaps.
+        const next = Math.min(120, Math.max(10, (100 * avail) / widest));
+        setSize(next);
+    }, [page, ready, tick]);
+
+    // The ayah marks keep their own size, so a line can still spill a few pixels past the box
+    // the fit measured. One more pass, measured on the real render, takes that back.
+    useLayoutEffect(() => {
+        const box = boxRef.current;
+        if (!box) return;
+        const over = box.scrollWidth - box.clientWidth;
+        if (over <= 1 || size <= 10) return;
+        const shrunk = Math.max(10, (size * box.clientWidth) / box.scrollWidth - 0.4);
+        if (shrunk < size - 0.1) setSize(shrunk);
+    }, [size, page, ready]);
+
+    return (
+        <div className="ms-page">
+            <div className="ms-head">
+                <span className="ms-juz">{juzName(info.juz, lang)}</span>
+                {onIndex ? (
+                    <button type="button" className="ms-surah ms-surah-btn" onClick={onIndex} aria-label={s.surahList}>
+                        {SURAHS[info.surah - 1].name}
+                        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="ms-surah-chev">
+                            <path
+                                d="M6 3.5 10.5 8 6 12.5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                        </svg>
+                    </button>
+                ) : (
+                    <span className="ms-surah">{SURAHS[info.surah - 1].name}</span>
+                )}
+            </div>
+            <div className="ms-lines" ref={boxRef} style={{ fontSize: `${size}px` }}>
+                {lines.map((line, index) => {
+                    if (line.kind === 'band') {
+                        return (
+                            <div className="ms-line is-band" key={`b${index}`}>
+                                <span className="ms-band">
+                                    {s.surahPrefix} {SURAHS[line.surah - 1].name}
+                                </span>
+                            </div>
+                        );
+                    }
+                    if (line.kind === 'basmala') {
+                        return (
+                            <div className="ms-line is-basmala" key={`m${index}`}>
+                                <span className="ms-basmala">{BASMALA}</span>
+                            </div>
+                        );
+                    }
+                    // A line stops where its words end only when a surah band or a basmala comes
+                    // after it. The page's own last line is stretched like every other line, so
+                    // the printed page ends flush instead of leaving a gap at its foot.
+                    const tail = lines[index + 1] !== undefined && lines[index + 1].kind !== 'line';
+                    const last = index === lines.length - 1;
+                    return (
+                        <div
+                            className={`ms-line${tail ? ' is-short' : ''}${centredLast && last ? ' is-last' : ''}`}
+                            key={`l${index}`}
+                        >
+                            {line.tokens.map((token, i) => {
+                                // The ayah number: one thin gold ring, sitting on the text line, and
+                                // the only thing that marks where a verse ends.
+                                if (token.kind === 'end') {
+                                    const endOn = Boolean(
+                                        active &&
+                                            active.surah === token.surah &&
+                                            token.n >= active.from &&
+                                            token.n <= active.to,
+                                    );
+                                    return (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            className={`ms-end${endOn ? ' is-active' : ''}`}
+                                            aria-label={`${s.tafsirLabel} ${arabicNumber(token.n)}`}
+                                            onClick={() => tapAyah(token.surah, token.n)}
+                                            onPointerDown={() => startHold(token.surah, token.n)}
+                                            onPointerUp={clearHold}
+                                            onPointerLeave={clearHold}
+                                            onPointerCancel={clearHold}
+                                            onContextMenu={(event) => event.preventDefault()}
+                                        >
+                                            <AyahMark n={token.n} />
+                                        </button>
+                                    );
+                                }
+                                // A selected ayah is tinted as one band across the line, spaces included.
+                                const on = Boolean(
+                                    active &&
+                                        active.surah === token.surah &&
+                                        token.ayah >= active.from &&
+                                        token.ayah <= active.to,
+                                );
+                                return (
+                                    <span
+                                        key={i}
+                                        className={`ms-w${on ? ' is-active' : ''}`}
+                                        data-ayah={`${token.surah}:${token.ayah}`}
+                                        onClick={() => tapAyah(token.surah, token.ayah)}
+                                        onPointerDown={() => startHold(token.surah, token.ayah)}
+                                        onPointerUp={clearHold}
+                                        onPointerLeave={clearHold}
+                                        onPointerCancel={clearHold}
+                                        onContextMenu={(event) => event.preventDefault()}
+                                    >
+                                        {token.text}
+                                    </span>
+                                );
+                            })}
+                        </div>
+                    );
+                })}
+            </div>
+            <div className="ms-foot">
+                <span className="ms-num">{arabicNumber(page)}</span>
+            </div>
+        </div>
+    );
+}
+
+type NavProps = {
+    s: Strings;
+    lang: Lang;
+    page: number;
+    onPage: (n: number) => void;
+};
+
+export function PageNav({ s, lang, page, onPage }: NavProps) {
+    const [jump, setJump] = useState('');
+
+    const go = () => {
+        const n = Number(jump);
+        if (n >= 1 && n <= TOTAL_PAGES) {
+            onPage(n);
+            setJump('');
+        }
+    };
+
+    return (
+        <div className="ms-nav">
+            <button
+                type="button"
+                className="ms-nav-btn"
+                onClick={() => onPage(page - 1)}
+                disabled={page <= 1}
+                aria-label={s.prevPage}
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M14 5 7.5 12 14 19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>{s.prevPage}</span>
+            </button>
+            <div className="ms-nav-mid">
+                <p className="ms-nav-count">
+                    {s.pageWord} {lang === 'ar' ? arabicNumber(page) : page} {s.ofWord} {lang === 'ar' ? arabicNumber(TOTAL_PAGES) : TOTAL_PAGES}
+                </p>
+                <div className="ms-jump">
+                    <input
+                        type="text"
+                        inputMode="numeric"
+                        value={jump}
+                        onChange={(event) => setJump(event.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') go();
+                        }}
+                        placeholder={s.jumpPage}
+                        aria-label={s.jumpPage}
+                    />
+                    <button type="button" onClick={go} disabled={!jump}>
+                        {s.goButton}
+                    </button>
+                </div>
+            </div>
+            <button
+                type="button"
+                className="ms-nav-btn is-next"
+                onClick={() => onPage(page + 1)}
+                disabled={page >= TOTAL_PAGES}
+                aria-label={s.nextPage}
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M10 5 16.5 12 10 19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>{s.nextPage}</span>
+            </button>
+        </div>
+    );
+}
+
+type TafsirProps = {
+    s: Strings;
+    surah: number;
+    ayah: number;
+    tafsir: string[][] | null;
+    busy: boolean;
+    onClose: () => void;
+    onListen?: () => void;
+    listening?: boolean;
+};
+
+// The tafsir opens over the page, never under it: a sheet that fills the screen with the ayah on
+// top and the tafsir in its own panel below, the page dimmed behind it. It closes on the close
+// button, on a tap outside, or on a downward swipe.
+export function TafsirPanel({ s, surah, ayah, tafsir, busy, onClose, onListen, listening }: TafsirProps) {
+    const text = tafsir && tafsir[surah - 1] ? tafsir[surah - 1][ayah - 1] : null;
+    const ref = useRef<HTMLDialogElement>(null);
+    const scroller = useRef<HTMLDivElement>(null);
+    const close = useRef(onClose);
+    close.current = onClose;
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        if (!el.open) {
+            el.showModal();
+            // The dialog itself takes the focus, so the close button does not come up ringed
+            // as if it had just been pressed.
+            el.focus();
+        }
+        // The swipe is read from the browser itself, not from React: a passive listener cannot
+        // hold the drag back, and the sheet would scroll instead of following the finger.
+        let startY = 0;
+        let dy = 0;
+        let dragging = false;
+        const reset = () => {
+            el.style.transition = 'transform 160ms ease-out';
+            el.style.transform = '';
+        };
+        const down = (event: TouchEvent) => {
+            // Inside the body a downward drag scrolls the tafsir back up instead of moving the sheet.
+            if ((scroller.current?.scrollTop ?? 0) > 0) return;
+            dragging = true;
+            startY = event.touches[0].clientY;
+            dy = 0;
+        };
+        const move = (event: TouchEvent) => {
+            if (!dragging) return;
+            dy = Math.max(0, event.touches[0].clientY - startY);
+            if (dy <= 0) return;
+            event.preventDefault();
+            el.style.transition = 'none';
+            el.style.transform = `translateY(${dy}px)`;
+        };
+        const up = () => {
+            if (!dragging) return;
+            dragging = false;
+            const moved = dy;
+            dy = 0;
+            reset();
+            if (moved > 90) close.current();
+        };
+        el.addEventListener('touchstart', down, { passive: true });
+        el.addEventListener('touchmove', move, { passive: false });
+        el.addEventListener('touchend', up);
+        el.addEventListener('touchcancel', up);
+        return () => {
+            el.removeEventListener('touchstart', down);
+            el.removeEventListener('touchmove', move);
+            el.removeEventListener('touchend', up);
+            el.removeEventListener('touchcancel', up);
+        };
+    }, []);
+
+    return (
+        <dialog
+            ref={ref}
+            tabIndex={-1}
+            className="sh-sheet tf-sheet"
+            onCancel={(event) => {
+                event.preventDefault();
+                onClose();
+            }}
+            onClick={(event) => {
+                if (event.target === ref.current) onClose();
+            }}
+        >
+            <div className="sh-in tf-in">
+                <div className="sh-grip" aria-hidden="true" />
+                <div className="tf-head">
+                    <span className="tf-ref">
+                        {SURAHS[surah - 1].name}
+                        <span className="tf-ref-num">{arabicNumber(ayah)}</span>
+                    </span>
+                    <span className="tf-actions">
+                        {onListen ? (
+                            <button
+                                type="button"
+                                className={listening ? 'tf-btn is-on' : 'tf-btn'}
+                                onClick={onListen}
+                                aria-pressed={Boolean(listening)}
+                            >
+                                {listening ? s.stopAyah : s.playAyah}
+                            </button>
+                        ) : null}
+                        <button type="button" className="tf-btn tf-x" onClick={onClose} aria-label={s.dismiss}>
+                            <span aria-hidden="true">×</span>
+                        </button>
+                    </span>
+                </div>
+                <div className="tf-scroll" ref={scroller}>
+                    <p className="tf-ayah" dir="rtl" lang="ar">
+                        {AYAHS[surah - 1][ayah - 1]}
+                        <AyahMark n={ayah} />
+                    </p>
+                    <div className="tf-card">
+                        <p className="tf-card-title">{s.tafsirSource}</p>
+                        <p className="tf-card-body">{text ?? (busy ? s.tafsirLoading : s.tafsirFailed)}</p>
+                    </div>
+                </div>
+            </div>
+        </dialog>
+    );
+}
