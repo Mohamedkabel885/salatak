@@ -1,9 +1,18 @@
 package com.salatak.app;
 
+import android.Manifest;
+import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.Plugin;
@@ -80,6 +89,65 @@ public class SalatakPlugin extends Plugin {
             allowed = manager != null && manager.canScheduleExactAlarms();
         }
         call.resolve(new com.getcapacitor.JSObject().put("allowed", allowed));
+    }
+
+
+    /**
+     * What the phone currently allows: whether the app is exempt from battery optimisation (which
+     * is what keeps a background alarm alive) and whether notifications are granted.
+     */
+    @PluginMethod
+    public void status(PluginCall call) {
+        Context context = getContext();
+        boolean ignoring = true;
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && power != null) {
+            ignoring = power.isIgnoringBatteryOptimizations(context.getPackageName());
+        }
+        boolean notifications = true;
+        if (Build.VERSION.SDK_INT >= 33) {
+            notifications = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        call.resolve(new com.getcapacitor.JSObject().put("ignoring", ignoring).put("notifications", notifications));
+    }
+
+    /** Opens the system screen that grants the battery exemption, straight on this app's row. */
+    @PluginMethod
+    public void requestIgnoreBattery(PluginCall call) {
+        Context context = getContext();
+        boolean opened = false;
+        try {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + context.getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            opened = true;
+        } catch (Exception ignored) {
+            // a phone that does not take the direct request falls through to the list below
+        }
+        if (!opened) {
+            try {
+                Intent list = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                list.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(list);
+            } catch (Exception ignored) {
+                // nothing to open: the web side keeps its own state
+            }
+        }
+        call.resolve();
+    }
+
+    /** Asks for notifications on Android 13 and later, where it is a runtime permission. */
+    @PluginMethod
+    public void requestNotifications(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            Activity activity = getActivity();
+            if (activity != null) {
+                activity.requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 9001);
+            }
+        }
+        call.resolve();
     }
 
     private void cancelAll(Context context, AlarmManager manager) {

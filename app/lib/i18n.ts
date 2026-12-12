@@ -171,6 +171,13 @@ export type Strings = {
     homeQibla: string;
     homeQiblaNote: string;
     homeWird: string;
+    powerTitle: string;
+    powerBody: string;
+    powerOpen: string;
+    powerLater: string;
+    powerRow: string;
+    powerOn: string;
+    powerOff: string;
     homeLog: string;
     homeLogNote: string;
     homeSettings: string;
@@ -596,6 +603,13 @@ export const STRINGS: Record<Lang, Strings> = {
         homeQibla: 'القبلة',
         homeQiblaNote: 'اتجاه الكعبة',
         homeWird: 'أوراد وتسبيح',
+        powerTitle: 'خلّي الأذان يوصل',
+        powerBody: 'أندرويد ممكن يوقف التطبيق وهو مقفول فيمنع الأذان. اسمح لصلاتك تشتغل من غير قيود البطارية.',
+        powerOpen: 'افتح الإعدادات',
+        powerLater: 'مش دلوقتي',
+        powerRow: 'استثناء من قيود البطارية',
+        powerOn: 'مسموح',
+        powerOff: 'مقفول',
         homeLog: 'صلاتي',
         homeLogNote: 'علّم على صلواتك',
         homeSettings: 'الإعدادات',
@@ -998,6 +1012,13 @@ export const STRINGS: Record<Lang, Strings> = {
         homeQibla: 'Qibla',
         homeQiblaNote: 'Kaaba direction',
         homeWird: 'Wirds and tasbih',
+        powerTitle: 'Let the adhan arrive',
+        powerBody: 'Android can stop the app while it is closed, and the adhan never comes. Allow صلاتك to run without battery limits.',
+        powerOpen: 'Open settings',
+        powerLater: 'Not now',
+        powerRow: 'Battery exemption',
+        powerOn: 'Allowed',
+        powerOff: 'Limited',
         homeLog: 'My prayers',
         homeLogNote: 'Mark what you prayed',
         homeSettings: 'Settings',

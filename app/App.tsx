@@ -46,7 +46,7 @@ import { LocationPicker } from './parts/Location';
 import { Qibla } from './parts/Qibla';
 import { FastTracker, Tracker } from './parts/Tracker';
 import { Sheet } from './parts/Sheet';
-import { adhanFileFor, scheduleNativeAlarms } from './lib/nativeAlarms';
+import { adhanFileFor, nativePowerStatus, requestBatteryExemption, requestNotificationPermission, scheduleNativeAlarms } from './lib/nativeAlarms';
 import { Wird, type WirdCell } from './parts/Wird';
 import { TASBIH_TARGETS, type TasbihState } from './parts/Tasbih';
 import { Counter, type CounterState } from './parts/Counter';
@@ -88,7 +88,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٤٣';
+const APP_VERSION = 'نسخة ١٤٤';
 
 function quranCardIcon(kind: string) {
     if (kind === 'listen') {
@@ -186,6 +186,11 @@ export function App() {
     // route change back to '/', so leaving it through history would strand him on the sheet.
     const [sheetOpen, setSheetOpen] = useState(false);
     const [logSheetOpen, setLogSheetOpen] = useState(false);
+    // The phone wrapper's own permissions: the battery exemption that keeps a background alarm
+    // alive, and notifications. Both are asked once, on the first launch inside the app.
+    const [powerState, setPowerState] = useState<{ ignoring: boolean; notifications: boolean } | null>(null);
+    const [powerAsked, setPowerAsked] = useStored('power.asked.v1', false);
+    const [powerSheet, setPowerSheet] = useState(false);
     const [detailOpen, setDetailOpen] = useState(false);
     const [adhanOn, setAdhanOn, adhanSaved] = useStored('adhan.on.v1', true);
     const [muezzinId, setMuezzinId, muezzinSaved] = useStored('adhan.voice.v1', 'mishary');
@@ -517,6 +522,34 @@ export function App() {
             }
         });
     }, [now, schedule, todayKey, remindOn, remindEach]);
+
+    // Inside the APK: read what the phone allows, and on the first launch ask for the exemption
+    // that keeps the adhan alive while the app is closed. In the browser none of this runs.
+    useEffect(() => {
+        let live = true;
+        const read = async () => {
+            const state = await nativePowerStatus();
+            if (!live || !state) return;
+            setPowerState(state);
+            return state;
+        };
+        void read().then((state) => {
+            if (!live || !state) return;
+            if (!state.ignoring && !powerAsked) {
+                setPowerSheet(true);
+                setPowerAsked(true);
+                if (!state.notifications) requestNotificationPermission();
+            }
+        });
+        const onShow = () => {
+            void read();
+        };
+        document.addEventListener('visibilitychange', onShow);
+        return () => {
+            live = false;
+            document.removeEventListener('visibilitychange', onShow);
+        };
+    }, [powerAsked, setPowerAsked]);
 
     // The phone's own alarms: the same five times, and the same reminder before each one, handed
     // to Android so they arrive with the app closed. In the browser this does nothing.
@@ -1312,6 +1345,25 @@ export function App() {
     const homePage = (
         <>
             {homeHero}
+            <Sheet open={powerSheet} onClose={() => setPowerSheet(false)}>
+                <p className="rc-head">{t.powerTitle}</p>
+                <p className="sal-hint">{t.powerBody}</p>
+                <div className="sal-callout-actions">
+                    <FileButton
+                        compact
+                        variant="primary"
+                        onClick={() => {
+                            requestBatteryExemption();
+                            setPowerSheet(false);
+                        }}
+                    >
+                        {t.powerOpen}
+                    </FileButton>
+                    <FileButton compact variant="secondary" onClick={() => setPowerSheet(false)}>
+                        {t.powerLater}
+                    </FileButton>
+                </div>
+            </Sheet>
             {placeMismatch}
             {placeHint}
             {timesOpen ? (
@@ -1901,6 +1953,14 @@ export function App() {
     );
 
     const settingsAdhanPage = settingsSubPage(<>
+            {powerState ? (
+                <div className="sal-per-row">
+                    <span className="sal-per-name">{t.powerRow}</span>
+                    <FileButton compact variant="secondary" onClick={() => requestBatteryExemption()}>
+                        {powerState.ignoring ? t.powerOn : t.powerOff}
+                    </FileButton>
+                </div>
+            ) : null}
             <div className="sal-per-row">
                 <span className="sal-per-name">{t.adhanOn}</span>
                 <FileButton compact variant="secondary" selected={adhanOn} onClick={() => setAdhanOn(!adhanOn)}>

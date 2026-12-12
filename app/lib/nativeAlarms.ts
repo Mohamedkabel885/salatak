@@ -10,7 +10,12 @@ type SalatakPlugin = {
     schedule: (options: { alarms: NativeAlarm[] }) => Promise<void>;
     cancel: () => Promise<void>;
     canScheduleExact: () => Promise<{ allowed: boolean }>;
+    status: () => Promise<{ ignoring: boolean; notifications: boolean }>;
+    requestIgnoreBattery: () => Promise<void>;
+    requestNotifications: () => Promise<void>;
 };
+
+export type NativePower = { ignoring: boolean; notifications: boolean };
 
 function plugin(): SalatakPlugin | null {
     const cap = (window as unknown as { Capacitor?: { Plugins?: Record<string, SalatakPlugin> } }).Capacitor;
@@ -36,4 +41,35 @@ export function cancelNativeAlarms(): void {
     const api = plugin();
     if (!api) return;
     void api.cancel().catch(() => undefined);
+}
+
+/** Whether this build is running inside the phone wrapper at all. */
+export function nativeAvailable(): boolean {
+    return plugin() !== null;
+}
+
+/** What the phone allows right now: the battery exemption and notifications. */
+export async function nativePowerStatus(): Promise<NativePower | null> {
+    const api = plugin();
+    if (!api) return null;
+    try {
+        const state = await api.status();
+        return { ignoring: Boolean(state?.ignoring), notifications: Boolean(state?.notifications) };
+    } catch {
+        return null;
+    }
+}
+
+/** Opens the system screen that exempts the app from battery optimisation. */
+export function requestBatteryExemption(): void {
+    const api = plugin();
+    if (!api) return;
+    void api.requestIgnoreBattery().catch(() => undefined);
+}
+
+/** Asks for notifications on Android 13 and later. */
+export function requestNotificationPermission(): void {
+    const api = plugin();
+    if (!api) return;
+    void api.requestNotifications().catch(() => undefined);
 }
