@@ -6,6 +6,14 @@ export type CounterState = { phrase: string; count: number; target: number; tota
 
 export const COUNTER_PHRASES = ['subhan', 'hamd', 'akbar', 'tahlil'] as const;
 
+// The three at the top of the counter: the two he asked for after the prayer, and the one he
+// added when there was room. They set the phrase and its target in one tap.
+const PRESETS: { id: string; target: number }[] = [
+    { id: 'istighfar', target: 3 },
+    { id: 'subhanBihamdih', target: 100 },
+    { id: 'hawla', target: 33 },
+];
+
 type Props = {
     s: Strings;
     lang: Lang;
@@ -36,16 +44,23 @@ export function Counter({ s, lang, state, ready, onTap, onPhrase, onTarget, onPr
 
     return (
         <div className="cnt">
-            {/* The steps after the prayer, kept as three presets of this same counter: ٣٣ سبحان
-                الله، ٣٣ الحمد لله، ٣٤ الله أكبر. Nothing is counted twice. */}
+            {/* Three presets of this same counter: أستغفر الله three times, سبحان الله وبحمده a
+                hundred, and لا حول ولا قوة إلا بالله. Nothing is counted twice. */}
             <div className="cnt-preset">
                 <span className="cnt-preset-label">{s.tasbihHeading}</span>
                 <div className="cnt-preset-row">
-                    {[
-                        { phrase: 'subhan', target: 33, label: s.tasbihSubhan },
-                        { phrase: 'hamd', target: 33, label: s.tasbihHamd },
-                        { phrase: 'akbar', target: 34, label: s.tasbihAkbar },
-                    ].map((item) => (
+                    {PRESETS.map((preset) => {
+                        const item = {
+                            phrase: preset.id,
+                            target: preset.target,
+                            label:
+                                preset.id === 'istighfar'
+                                    ? s.counterIstighfar
+                                    : preset.id === 'subhanBihamdih'
+                                      ? s.counterSubhanBihamdih
+                                      : s.counterHawla,
+                        };
+                        return (
                         <button
                             key={item.phrase}
                             type="button"
@@ -59,7 +74,8 @@ export function Counter({ s, lang, state, ready, onTap, onPhrase, onTarget, onPr
                             <span>{item.label}</span>
                             <bdi dir="ltr">{num(lang, item.target)}</bdi>
                         </button>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
             <div className="cnt-phrases">
@@ -79,7 +95,7 @@ export function Counter({ s, lang, state, ready, onTap, onPhrase, onTarget, onPr
                 className={done ? 'cnt-ring is-done' : 'cnt-ring'}
                 onClick={onTap}
                 disabled={!ready}
-                aria-label={`${phrases.find((p) => p.id === state.phrase)?.label ?? ''} ${count} / ${target}`}
+                aria-label={`${phrases.find((p) => p.id === state.phrase)?.label ?? (state.phrase === 'istighfar' ? s.counterIstighfar : state.phrase === 'subhanBihamdih' ? s.counterSubhanBihamdih : state.phrase === 'hawla' ? s.counterHawla : '')} ${count} / ${target}`}
             >
                 <span className="cnt-count">{num(lang, count)}</span>
                 <span className="cnt-target">

@@ -47,6 +47,7 @@ import { Qibla } from './parts/Qibla';
 import { FastTracker, Tracker } from './parts/Tracker';
 import { Sheet } from './parts/Sheet';
 import { adhanFileFor, nativePowerStatus, requestBatteryExemption, requestNotificationPermission, scheduleNativeAlarms } from './lib/nativeAlarms';
+import { checkForUpdate, installUpdate, updateAvailable } from './lib/updates';
 import { Wird, type WirdCell } from './parts/Wird';
 import { TASBIH_TARGETS, type TasbihState } from './parts/Tasbih';
 import { Counter, type CounterState } from './parts/Counter';
@@ -88,7 +89,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٤٤';
+const APP_VERSION = 'نسخة ١٤٦';
 
 function quranCardIcon(kind: string) {
     if (kind === 'listen') {
@@ -191,6 +192,13 @@ export function App() {
     const [powerState, setPowerState] = useState<{ ignoring: boolean; notifications: boolean } | null>(null);
     const [powerAsked, setPowerAsked] = useStored('power.asked.v1', false);
     const [powerSheet, setPowerSheet] = useState(false);
+    // In-app updates: the site publishes version.json, the phone compares it with what is
+    // installed. Only inside the APK; in a browser every call here returns nothing.
+    const [update, setUpdate] = useState<{ versionCode: number; versionName: string; apk: string } | null>(null);
+    const [updateSheet, setUpdateSheet] = useState(false);
+    const [updateSeen, setUpdateSeen] = useStored('update.seen.v1', {} as Record<string, string>);
+    const [updatePct, setUpdatePct] = useState<number | null>(null);
+    const [updateChecked, setUpdateChecked] = useState(false);
     const [detailOpen, setDetailOpen] = useState(false);
     const [adhanOn, setAdhanOn, adhanSaved] = useStored('adhan.on.v1', true);
     const [muezzinId, setMuezzinId, muezzinSaved] = useStored('adhan.voice.v1', 'mishary');
@@ -550,6 +558,26 @@ export function App() {
             document.removeEventListener('visibilitychange', onShow);
         };
     }, [powerAsked, setPowerAsked]);
+
+    // Once a day at most: ask the site whether it has a newer build, and offer it. A version he
+    // said «بعدين» to is not offered again the same day.
+    useEffect(() => {
+        if (!updateAvailable()) return;
+        let live = true;
+        void checkForUpdate().then((found) => {
+            if (!live || !found) return;
+            setUpdate(found.info);
+            const seenAt = updateSeen[String(found.info.versionCode)];
+            if (seenAt !== todayKey) {
+                setUpdateSheet(true);
+                setUpdateSeen({ ...updateSeen, [String(found.info.versionCode)]: todayKey });
+            }
+        });
+        return () => {
+            live = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [todayKey]);
 
     // The phone's own alarms: the same five times, and the same reminder before each one, handed
     // to Android so they arrive with the app closed. In the browser this does nothing.
@@ -1345,6 +1373,34 @@ export function App() {
     const homePage = (
         <>
             {homeHero}
+            <Sheet open={updateSheet} onClose={() => setUpdateSheet(false)}>
+                <p className="rc-head">{t.updateTitle}</p>
+                <p className="sal-hint">
+                    {t.updateLine} <bdi dir="ltr">{update?.versionName ?? ''}</bdi>
+                </p>
+                <p className="sal-hint">{t.updatePermission}</p>
+                {updatePct !== null ? (
+                    <p className="sal-hint">
+                        <bdi dir="ltr">{lang === 'ar' ? arabicNumber(Math.round(updatePct * 100)) : Math.round(updatePct * 100)}%</bdi>
+                    </p>
+                ) : null}
+                <div className="sal-callout-actions">
+                    <FileButton
+                        compact
+                        variant="primary"
+                        onClick={() => {
+                            if (!update) return;
+                            setUpdatePct(0);
+                            installUpdate(update.apk, setUpdatePct);
+                        }}
+                    >
+                        {t.updateNow}
+                    </FileButton>
+                    <FileButton compact variant="secondary" onClick={() => setUpdateSheet(false)}>
+                        {t.updateLater}
+                    </FileButton>
+                </div>
+            </Sheet>
             <Sheet open={powerSheet} onClose={() => setPowerSheet(false)}>
                 <p className="rc-head">{t.powerTitle}</p>
                 <p className="sal-hint">{t.powerBody}</p>
@@ -1529,25 +1585,6 @@ export function App() {
                     khatma={khatma}
                     wirdTotal={AWRAD.length}
                 />
-            </Section>
-            <Section title={t.statsLogHeading}>
-                <div className="sal-tiles">
-                    <NavLink to="/log" className="sal-tile">
-                        <span className="sal-tile-icon">
-                            {icon(
-                                <>
-                                    <path d="M4 7.5h16M4 16.5h16" />
-                                    <circle cx="9.5" cy="7.5" r="2.1" />
-                                    <circle cx="14.5" cy="16.5" r="2.1" />
-                                </>,
-                            )}
-                        </span>
-                        <span className="sal-tile-text">
-                            <span className="sal-tile-label">{t.homeLog}</span>
-                            <span className="sal-tile-note">{t.homeLogNote}</span>
-                        </span>
-                    </NavLink>
-                </div>
             </Section>
         </>
     );
@@ -2206,7 +2243,29 @@ export function App() {
         </>,
     );
 
+    const checkUpdateRow = updateAvailable() ? (
+        <div className="sal-per-row">
+            <span className="sal-per-name">{t.updateRow}</span>
+            <FileButton
+                compact
+                variant="secondary"
+                onClick={() => {
+                    setUpdateChecked(true);
+                    void checkForUpdate().then((found) => {
+                        if (found) {
+                            setUpdate(found.info);
+                            setUpdateSheet(true);
+                        }
+                    });
+                }}
+            >
+                {update ? t.updateNow : updateChecked ? t.updateLatest : t.updateRow}
+            </FileButton>
+        </div>
+    ) : null;
+
     const settingsAboutPage = settingsSubPage(<>
+            {checkUpdateRow}
             <p className="sal-note">{t.adhanCredit}</p>
             <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 124'}</p>
         </>,

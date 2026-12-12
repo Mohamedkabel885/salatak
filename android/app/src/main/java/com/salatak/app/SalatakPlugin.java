@@ -7,9 +7,15 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import androidx.core.content.FileProvider;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.provider.Settings;
 
 import androidx.core.content.ContextCompat;
@@ -148,6 +154,95 @@ public class SalatakPlugin extends Plugin {
             }
         }
         call.resolve();
+    }
+
+
+    /** The installed version, so the web side can compare it with the one on the site. */
+    @PluginMethod
+    public void getVersionCode(PluginCall call) {
+        int code = 0;
+        String name = "";
+        try {
+            android.content.pm.PackageInfo info = getContext().getPackageManager()
+                    .getPackageInfo(getContext().getPackageName(), 0);
+            code = (int) (Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
+            name = info.versionName == null ? "" : info.versionName;
+        } catch (Exception ignored) {
+            // an unreadable package still answers zero, and the web side simply offers nothing
+        }
+        call.resolve(new com.getcapacitor.JSObject().put("versionCode", code).put("versionName", name));
+    }
+
+    /**
+     * Downloads the new APK into the app's own cache and opens the system installer on it. If the
+     * phone has not allowed this app to install packages, the unknown-sources screen is opened
+     * instead, so the first attempt teaches him the one switch Android requires.
+     */
+    @PluginMethod
+    public void downloadAndInstall(PluginCall call) {
+        final String url = call.getString("url");
+        if (url == null || url.isEmpty()) {
+            call.reject("no url");
+            return;
+        }
+        final Context context = getContext().getApplicationContext();
+        new Thread(() -> {
+            try {
+                File dir = new File(context.getCacheDir(), "updates");
+                if (!dir.exists() && !dir.mkdirs()) {
+                    call.reject("no cache dir");
+                    return;
+                }
+                File target = new File(dir, "salatak-update.apk");
+                HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(30000);
+                connection.connect();
+                long total = connection.getContentLengthLong();
+                try (InputStream in = connection.getInputStream();
+                     FileOutputStream out = new FileOutputStream(target)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    long done = 0;
+                    int read;
+                    while ((read = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, read);
+                        done += read;
+                        com.getcapacitor.JSObject progress = new com.getcapacitor.JSObject();
+                        progress.put("received", done);
+                        progress.put("total", total);
+                        notifyListeners("updateProgress", progress);
+                    }
+                }
+                connection.disconnect();
+                openInstaller(context, target, call);
+            } catch (Exception error) {
+                call.reject("download failed: " + error.getMessage());
+            }
+        }).start();
+    }
+
+    private void openInstaller(Context context, File apk, PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PackageManager manager = context.getPackageManager();
+            if (!manager.canRequestPackageInstalls()) {
+                try {
+                    Intent allow = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + context.getPackageName()));
+                    allow.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(allow);
+                } catch (Exception ignored) {
+                    // nothing to open; the sheet already explains the switch
+                }
+                call.resolve(new com.getcapacitor.JSObject().put("needsPermission", true));
+                return;
+            }
+        }
+        Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", apk);
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(uri, "application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(install);
+        call.resolve(new com.getcapacitor.JSObject().put("started", true));
     }
 
     private void cancelAll(Context context, AlarmManager manager) {

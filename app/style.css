@@ -1539,9 +1539,12 @@ button.sal-hero-more.is-open svg { transform: rotate(90deg); }
     gap: 10px;
     padding: 14px;
     border-radius: 20px;
-    background: var(--ds-background-1);
+    /* A section is a frame, not a surface: it paints nothing of its own, so the page is one
+       colour from top to bottom and no block shows as a shade step against it. The cards
+       inside keep their own fill. */
+    background: transparent;
     border: 1px solid var(--ds-hairline);
-    box-shadow: 0 1px 2px rgba(11, 61, 49, 0.04);
+    box-shadow: none;
 }
 .sal-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sal-sec-title { margin: 0; font-family: var(--sal-font-display); font-size: 16px; font-weight: 600; color: var(--ds-ink); }

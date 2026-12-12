@@ -178,6 +178,14 @@ export type Strings = {
     powerRow: string;
     powerOn: string;
     powerOff: string;
+    updateTitle: string;
+    updateLine: string;
+    updateNow: string;
+    updateLater: string;
+    updatePermission: string;
+    updateRow: string;
+    updateLatest: string;
+    updateChecking: string;
     homeLog: string;
     homeLogNote: string;
     homeSettings: string;
@@ -236,6 +244,9 @@ export type Strings = {
     wirdOpenKhatma: string;
     wirdNudgeBody: string;
     counterTahlil: string;
+    counterIstighfar: string;
+    counterSubhanBihamdih: string;
+    counterHawla: string;
     counterDone: string;
     counterCustom: string;
     counterReset: string;
@@ -577,6 +588,9 @@ export const STRINGS: Record<Lang, Strings> = {
         wirdOpenKhatma: 'افتح خطة الختمة',
         wirdNudgeBody: 'الورد مستنيك.',
         counterTahlil: 'لا إله إلا الله',
+        counterIstighfar: 'أستغفر الله',
+        counterSubhanBihamdih: 'سبحان الله وبحمده',
+        counterHawla: 'لا حول ولا قوة إلا بالله',
         counterDone: 'وصلت الهدف',
         counterCustom: 'مخصص',
         counterReset: 'تصفير',
@@ -610,6 +624,14 @@ export const STRINGS: Record<Lang, Strings> = {
         powerRow: 'استثناء من قيود البطارية',
         powerOn: 'مسموح',
         powerOff: 'مقفول',
+        updateTitle: 'فيه نسخة أحدث',
+        updateLine: 'نسخة جديدة من صلاتك جاهزة.',
+        updateNow: 'حدّث الآن',
+        updateLater: 'بعدين',
+        updatePermission: 'أول مرة أندرويد هيطلب تسمح بالتثبيت من صلاتك.',
+        updateRow: 'تحديث التطبيق',
+        updateLatest: 'أحدث نسخة',
+        updateChecking: 'بيدوّر…',
         homeLog: 'صلاتي',
         homeLogNote: 'علّم على صلواتك',
         homeSettings: 'الإعدادات',
@@ -986,6 +1008,9 @@ export const STRINGS: Record<Lang, Strings> = {
         wirdOpenKhatma: 'Open the khatma plan',
         wirdNudgeBody: 'Your wird is waiting.',
         counterTahlil: 'La ilaha illa Allah',
+        counterIstighfar: 'Astaghfirullah',
+        counterSubhanBihamdih: 'Subhan Allah wa bihamdih',
+        counterHawla: 'La hawla wa la quwwata illa billah',
         counterDone: 'Target reached',
         counterCustom: 'Custom',
         counterReset: 'Reset',
@@ -1019,6 +1044,14 @@ export const STRINGS: Record<Lang, Strings> = {
         powerRow: 'Battery exemption',
         powerOn: 'Allowed',
         powerOff: 'Limited',
+        updateTitle: 'A newer version',
+        updateLine: 'A new build of صلاتك is ready.',
+        updateNow: 'Update now',
+        updateLater: 'Later',
+        updatePermission: 'The first time, Android asks you to allow installs from صلاتك.',
+        updateRow: 'Update the app',
+        updateLatest: 'Up to date',
+        updateChecking: 'Checking…',
         homeLog: 'My prayers',
         homeLogNote: 'Mark what you prayed',
         homeSettings: 'Settings',
