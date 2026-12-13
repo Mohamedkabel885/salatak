@@ -10,7 +10,9 @@ type SalatakPlugin = {
     schedule: (options: { alarms: NativeAlarm[] }) => Promise<void>;
     cancel: () => Promise<void>;
     canScheduleExact: () => Promise<{ allowed: boolean }>;
-    status: () => Promise<{ ignoring: boolean; notifications: boolean; exact?: boolean; scheduled?: number; adhanError?: string }>;
+    status: () => Promise<{ ignoring: boolean; notifications: boolean; exact?: boolean; scheduled?: number; adhanError?: string; overlay?: boolean; holdTrace?: string }>;
+    overlayStatus: () => Promise<{ allowed: boolean }>;
+    requestOverlay: () => Promise<void>;
     requestIgnoreBattery: () => Promise<void>;
     requestNotifications: () => Promise<void>;
     holdVolume: () => Promise<void>;
@@ -21,6 +23,10 @@ type SalatakPlugin = {
 export type NativePower = {
     ignoring: boolean;
     notifications: boolean;
+    /** Whether the adhan screen may come up over whatever else is open. */
+    overlay?: boolean;
+    /** The last thing the hold went through, written by the wrapper for the next failure. */
+    holdTrace?: string;
     /** False when the phone refused an exact alarm and the adhan will be late. */
     exact?: boolean;
     scheduled?: number;
@@ -75,6 +81,8 @@ export async function nativePowerStatus(): Promise<NativePower | null> {
             exact: typeof state?.exact === 'boolean' ? state.exact : undefined,
             scheduled: typeof state?.scheduled === 'number' ? state.scheduled : undefined,
             adhanError: typeof state?.adhanError === 'string' && state.adhanError ? state.adhanError : undefined,
+            overlay: typeof state?.overlay === 'boolean' ? state.overlay : undefined,
+            holdTrace: typeof state?.holdTrace === 'string' && state.holdTrace ? state.holdTrace : undefined,
         };
     } catch {
         return null;
@@ -86,6 +94,13 @@ export function requestBatteryExemption(): void {
     const api = plugin();
     if (!api) return;
     void api.requestIgnoreBattery().catch(() => undefined);
+}
+
+/** Sends him to the row that lets the adhan screen come up over other apps. */
+export function requestOverlayPermission(): void {
+    const api = plugin();
+    if (!api) return;
+    void api.requestOverlay().catch(() => undefined);
 }
 
 /** Asks for notifications on Android 13 and later. */

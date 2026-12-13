@@ -48,7 +48,14 @@ import { LocationPicker } from './parts/Location';
 import { Qibla } from './parts/Qibla';
 import { FastTracker, Tracker } from './parts/Tracker';
 import { Sheet } from './parts/Sheet';
-import { adhanFileFor, nativePowerStatus, requestBatteryExemption, requestNotificationPermission, scheduleNativeAlarms } from './lib/nativeAlarms';
+import {
+    adhanFileFor,
+    nativePowerStatus,
+    requestBatteryExemption,
+    requestNotificationPermission,
+    requestOverlayPermission,
+    scheduleNativeAlarms,
+} from './lib/nativeAlarms';
 import { checkForUpdate, installUpdate, updateAvailable } from './lib/updates';
 import { Wird, type WirdCell } from './parts/Wird';
 import { TASBIH_TARGETS, type TasbihState } from './parts/Tasbih';
@@ -91,7 +98,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٥٧';
+const APP_VERSION = 'نسخة ١٥٩';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -213,6 +220,17 @@ export function App() {
     const [updateChecked, setUpdateChecked] = useState(false);
     const [detailOpen, setDetailOpen] = useState(false);
     const [adhanOn, setAdhanOn, adhanSaved] = useStored('adhan.on.v1', true);
+    // The adhan screen over other apps is asked for at the moment he turns the adhan on, never on
+    // the first launch: that is the only moment the permission means anything to him.
+    const [overlayAsked, setOverlayAsked] = useStored('overlay.asked.v1', false);
+    const toggleAdhan = () => {
+        const next = !adhanOn;
+        setAdhanOn(next);
+        if (next && powerState && powerState.overlay === false && !overlayAsked) {
+            setOverlayAsked(true);
+            requestOverlayPermission();
+        }
+    };
     const [muezzinId, setMuezzinId, muezzinSaved] = useStored('adhan.voice.v1', 'mishary');
     const [adhanVol, setAdhanVol] = useStored('adhan.vol.v1', 0.8);
     const [alertMode, setAlertMode] = useStored('alert.mode.v1', 'adhan' as 'adhan' | 'tone');
@@ -2093,9 +2111,20 @@ export function App() {
             {powerState && powerState.adhanError ? (
                 <p className="sal-warn">{t.adhanFailedState}</p>
             ) : null}
+            {/* The last thing the hold went through, written by the wrapper. It is here so the next
+                failure is located instead of guessed, and it goes once the gesture is settled. */}
+            {powerState && powerState.holdTrace ? <p className="sal-hint">{powerState.holdTrace}</p> : null}
+            {powerState && powerState.overlay !== undefined ? (
+                <div className="sal-per-row">
+                    <span className="sal-per-name">{t.overlayRow}</span>
+                    <FileButton compact variant="secondary" selected={powerState.overlay} onClick={() => requestOverlayPermission()}>
+                        {powerState.overlay ? t.powerOn : t.powerOff}
+                    </FileButton>
+                </div>
+            ) : null}
             <div className="sal-per-row">
                 <span className="sal-per-name">{t.adhanOn}</span>
-                <FileButton compact variant="secondary" selected={adhanOn} onClick={() => setAdhanOn(!adhanOn)}>
+                <FileButton compact variant="secondary" selected={adhanOn} onClick={toggleAdhan}>
                     {adhanOn ? t.on : t.off}
                 </FileButton>
             </div>

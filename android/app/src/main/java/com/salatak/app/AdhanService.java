@@ -14,6 +14,7 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+import android.provider.Settings;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -80,6 +81,19 @@ public class AdhanService extends Service {
         String label = intent != null ? intent.getStringExtra("label") : null;
         String adhan = intent != null ? intent.getStringExtra("adhan") : null;
         startForeground(NOTIFICATION_ID, buildNotification(label));
+        // Over whatever he had open, but only once he has allowed it: without that the system
+        // refuses an activity started from here, and the notification's full screen intent still
+        // brings the same screen up when the phone is locked.
+        if (Settings.canDrawOverlays(this)) {
+            Intent over = new Intent(this, AdhanActivity.class);
+            over.putExtra("label", label);
+            over.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            try {
+                startActivity(over);
+            } catch (Exception ignored) {
+                // the notification is still there with its own stop button
+            }
+        }
         if (adhan != null && !adhan.isEmpty()) {
             holdVolumeKeys();
             play(adhan);
@@ -217,6 +231,10 @@ public class AdhanService extends Service {
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent openIntent = PendingIntent.getActivity(
                 this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent full = new Intent(this, AdhanActivity.class);
+        full.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent fullIntent = PendingIntent.getActivity(
+                this, 3, full, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Intent stop = new Intent(this, ActionReceiver.class);
         stop.setAction(ActionReceiver.ACTION_STOP);
         PendingIntent stopIntent = PendingIntent.getBroadcast(
@@ -229,6 +247,7 @@ public class AdhanService extends Service {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setOngoing(true)
                 .setContentIntent(openIntent)
+                .setFullScreenIntent(fullIntent, true)
                 .addAction(0, "إيقاف", stopIntent)
                 .build();
     }

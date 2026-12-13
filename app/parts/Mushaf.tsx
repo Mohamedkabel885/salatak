@@ -276,6 +276,12 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
     const startHold = (surah: number, ayah: number, event?: React.PointerEvent) => {
         clearHold();
         holdRef.current.fired = false;
+        // The page saw the press, so it knows which ayah is under the finger even if the rest of
+        // the gesture never reaches it: the wrapper asks for this by name when its own timer ends.
+        (window as unknown as { __salatakPressed?: { surah: number; ayah: number } }).__salatakPressed = {
+            surah,
+            ayah,
+        };
         if (event) {
             holdAt.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
             try {

@@ -315,6 +315,7 @@ export type Strings = {
     noticeHide: string;
     exactOff: string;
     adhanFailedState: string;
+    overlayRow: string;
     dlNeedsApp: string;
     recChoose: string;
     recFailed: string;
@@ -729,6 +730,7 @@ export const STRINGS: Record<Lang, Strings> = {
         noticeHide: 'إخفاء',
         exactOff: 'المنبهات الدقيقة مقفولة على الموبايل، فالأذان ممكن يتأخر.',
         adhanFailedState: 'الأذان مش قادر يشتغل. جرّب تفتح التطبيق مرة، ولو فضل كده قوللي.',
+        overlayRow: 'شاشة الأذان فوق التطبيقات',
         dlNeedsApp: 'التنزيل بيشتغل لما تفتح التطبيق لوحده',
         recChoose: 'اختار التسجيل',
         recFailed: 'التسجيل مش راضي يشتغل دلوقتي',
@@ -1156,6 +1158,7 @@ export const STRINGS: Record<Lang, Strings> = {
         noticeHide: 'Hide',
         exactOff: 'Exact alarms are off on this phone, so the adhan may arrive late.',
         adhanFailedState: 'The adhan could not play. Open the app once; if it keeps happening, tell me.',
+        overlayRow: 'Adhan screen over other apps',
         dlNeedsApp: 'Downloads work when the app is opened directly',
         recChoose: 'Choose the recording',
         recFailed: 'The recording will not play right now',

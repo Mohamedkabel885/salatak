@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Caption, FileButton, NavLink } from '@instinct/files';
 import { SURAHS } from '../data/quran';
-import { AYAHS, PAGE_INFO, TOTAL_PAGES, firstPageOfSurah, pageOfAyah } from '../lib/quran';
+import { AYAHS, AYAH_PAGE, PAGE_INFO, TOTAL_PAGES, firstPageOfSurah, pageOfAyah } from '../lib/quran';
 import type { Lang, Strings } from '../lib/i18n';
 import { MushafPage, PageNav, TafsirPanel, arabicNumber } from './Mushaf';
 import { SurahSheet } from './SurahSheet';
@@ -317,20 +317,31 @@ export function QuranReader({
         });
     }, [immersive, onLeave]);
 
-    // Turning the page is a sideways swipe on the page itself, the way a paper mushaf turns.
-    // While the page is zoomed in the same drag scrolls it instead, so the two never fight.
-    // Turning the page is a sideways swipe on the page itself, the way a paper mushaf turns.
-    // Both a mouse and a finger are wired: a phone reports touches, and the pointer events the
-    // browser derives from them stop arriving the moment it takes the drag for a scroll.
+    // Turning the page is a carousel: the page he is leaving slides its own width and the next one
+    // comes in behind it, so the two are never drawn on top of each other and nothing shrinks. The
+    // phone measures the drag itself and calls __salatakTurn and __salatakTurnRelease, because the
+    // WebView takes a drag inside a scrolling page for a scroll and the page never hears the end of
+    // it. In a browser the same engine is driven by the pointer and touch handlers below.
     const swipe = useRef<{ x: number; y: number } | null>(null);
     const lastTurn = useRef(0);
-    // The turn is the same one the reference app plays: 210ms, the page narrows and slides away
-    // while the page it is going to is revealed underneath it, then a short shadow settles on the
-    // page that landed. Nothing about it depends on how the finger was moving.
     const [under, setUnder] = useState<{ page: number; dir: 1 | -1 } | null>(null);
     const [settling, setSettling] = useState(false);
     const turnTimer = useRef<number | null>(null);
     const settleTimer = useRef<number | null>(null);
+    const turnRef = useRef<HTMLDivElement>(null);
+    const liveRef = useRef<HTMLDivElement>(null);
+    const underRef = useRef<HTMLDivElement>(null);
+    const dragTurn = useRef<{
+        dir: 1 | -1;
+        page: number;
+        width: number;
+        p: number;
+        live: boolean;
+        x: number;
+        y: number;
+        at: number;
+    } | null>(null);
+
     const clearTimers = () => {
         if (turnTimer.current !== null) {
             window.clearTimeout(turnTimer.current);
@@ -342,98 +353,98 @@ export function QuranReader({
         }
     };
     useEffect(() => () => clearTimers(), []);
-    const turnTo = (n: number) => {
-        if (n < 1 || n > TOTAL_PAGES || n === page || turnTimer.current !== null) return;
-        const dir: 1 | -1 = n > page ? 1 : -1;
-        clearTimers();
-        setUnder({ page: n, dir });
-        turnTimer.current = window.setTimeout(() => {
-            turnTimer.current = null;
-            onPage(n);
-            setUnder(null);
-            setSettling(true);
-            settleTimer.current = window.setTimeout(() => {
-                settleTimer.current = null;
-                setSettling(false);
-            }, 420);
-        }, 210);
+
+    const settleAfter = () => {
+        setSettling(true);
+        settleTimer.current = window.setTimeout(() => {
+            settleTimer.current = null;
+            setSettling(false);
+        }, 420);
     };
-    const tryTurn = (dx: number, dy: number) => {
-        // A page turn is a mostly sideways drag; anything that leans vertical is a scroll.
-        if (Math.abs(dx) < 70 || Math.abs(dy) > 40) return;
-        const now = Date.now();
-        if (now - lastTurn.current < 350) return;
-        const scroller = bodyRef.current?.querySelector('.ms-scroll') as HTMLElement | null;
-        if (scroller && scroller.scrollWidth > scroller.clientWidth + 4) return;
-        // He asked for this direction twice and settled on it: dragging the page to the right
-        // brings the next page in, and dragging it to the left goes back.
-        if (dx > 0 && page < TOTAL_PAGES) {
-            lastTurn.current = now;
-            turnTo(page + 1);
-        } else if (dx < 0 && page > 1) {
-            lastTurn.current = now;
-            turnTo(page - 1);
+
+    const paintTurn = (p: number, dir: 1 | -1) => {
+        const live = liveRef.current;
+        const lower = underRef.current;
+        if (live) {
+            live.style.transform = `translate3d(${dir * p * 100}%, 0, 0)`;
+            live.style.setProperty('--edge', String(Math.min(1, Math.abs(p) * 1.3)));
+        }
+        if (lower) {
+            lower.style.transform = `translate3d(${(dir * p - dir) * 100}%, 0, 0)`;
         }
     };
-    const surfaceDown = (event: React.PointerEvent) => {
-        swipe.current = { x: event.clientX, y: event.clientY };
-    };
-    const surfaceUp = (event: React.PointerEvent) => {
-        const start = swipe.current;
-        swipe.current = null;
-        showChrome();
-        if (!start) return;
-        tryTurn(event.clientX - start.x, event.clientY - start.y);
-    };
-    const surfaceTouchStart = (event: React.TouchEvent) => {
-        const touch = event.touches[0];
-        if (touch) swipe.current = { x: touch.clientX, y: touch.clientY };
-    };
-    const surfaceTouchEnd = (event: React.TouchEvent) => {
-        const start = swipe.current;
-        swipe.current = null;
-        showChrome();
-        const touch = event.changedTouches[0];
-        if (!start || !touch) return;
-        tryTurn(touch.clientX - start.x, touch.clientY - start.y);
+
+    const clearPaint = () => {
+        const live = liveRef.current;
+        const lower = underRef.current;
+        [live, lower].forEach((el) => {
+            if (!el) return;
+            el.style.transition = '';
+            el.style.transform = '';
+        });
+        if (live) live.style.removeProperty('--edge');
     };
 
-    // The reader scrolls inside its own box so the playing bar above it stays in view; the
-    // page itself never scrolls, which is what a phone app does.
-    const scrollToAyah = (surahNumber: number, ayahNumber: number) => {
-        const body = bodyRef.current;
-        if (!body) return;
-        const el = body.querySelector(`[data-ayah="${surahNumber}:${ayahNumber}"]`) as HTMLElement | null;
-        if (!el) return;
-        const top = el.offsetTop - body.clientHeight / 2 + el.offsetHeight / 2;
-        body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    /** Starts a carousel turn in this direction, or answers false when it cannot turn. */
+    const startTurn = (dir: 1 | -1): boolean => {
+        if (turnTimer.current !== null) return false;
+        const target = dir === 1 ? page + 1 : page - 1;
+        if (target < 1 || target > TOTAL_PAGES) return false;
+        // A zoomed page scrolls sideways instead; the drag belongs to it, not to the turn.
+        const scroller = bodyRef.current?.querySelector('.ms-scroll') as HTMLElement | null;
+        if (scroller && scroller.dataset.zoomed === '1') return false;
+        const width = turnRef.current?.clientWidth || window.innerWidth || 360;
+        dragTurn.current = { dir, page: target, width, p: 0, live: true, x: 0, y: 0, at: Date.now() };
+        setUnder({ page: target, dir });
+        paintTurn(0, dir);
+        // The page it is coming in from only exists after this render, so it is painted again on
+        // the next frame, at whatever progress the finger has reached by then.
+        window.requestAnimationFrame(() => {
+            const current = dragTurn.current;
+            if (current) paintTurn(current.p, current.dir);
+        });
+        return true;
     };
 
-    // A verse picked from the search opens here, selected and scrolled to.
-    useEffect(() => {
-        if (!focus) return;
-        setSelected({ surah: focus.surah, ayah: focus.ayah });
-        window.setTimeout(() => scrollToAyah(focus.surah, focus.ayah), 60);
-    }, [focus]);
-
-    // One stable value for the selection, so the printed page is not handed a new object on every
-    // redraw of the screen around it.
-    const activeMark = useMemo(
-        () => tap ?? picked ?? (selected ? { surah: selected.surah, from: selected.ayah, to: selected.ayah } : null),
-        [tap, picked, selected],
-    );
-    const clearMark = () => {
-        setTap(null);
-        setPicked(null);
-        onClearHold?.();
+    /** p is how far the drag has got, 0 to 1, always positive: the direction is in the turn. */
+    const moveTurn = (p: number) => {
+        const d = dragTurn.current;
+        if (!d || !d.live) return;
+        d.p = Math.max(0, Math.min(1, p));
+        paintTurn(d.p, d.dir);
     };
 
-    const surah = PAGE_INFO[page - 1].surah;
-    const meta = SURAHS[surah - 1];
-    const verses = AYAHS[surah - 1];
+    /** Lets go: past half way, or thrown, the turn finishes; otherwise the page goes back. */
+    const releaseTurn = (commit: boolean) => {
+        const d = dragTurn.current;
+        dragTurn.current = null;
+        if (!d || !d.live) return;
+        const live = liveRef.current;
+        const lower = underRef.current;
+        const easing = 'transform 260ms cubic-bezier(0.25, 0, 0.2, 1)';
+        const p = commit ? 1 : 0;
+        if (live) {
+            live.style.transition = easing;
+            live.style.transform = `translate3d(${d.dir * p * 100}%, 0, 0)`;
+            live.style.setProperty('--edge', '0');
+        }
+        if (lower) {
+            lower.style.transition = easing;
+            lower.style.transform = `translate3d(${(d.dir * p - d.dir) * 100}%, 0, 0)`;
+        }
+        turnTimer.current = window.setTimeout(() => {
+            turnTimer.current = null;
+            clearPaint();
+            if (commit) {
+                // The page number changes here and not before: until the turn finishes he is still
+                // on the page he was reading.
+                onPage(d.page);
+                settleAfter();
+            }
+            setUnder(null);
+        }, 270);
+    };
 
-    // A long press opens the ayah sheet, and a single tap does nothing at all: he asked for the
-    // hold, because a tap while reading kept opening options he did not want.
     const clearPress = () => {
         if (pressTimer.current !== null) {
             window.clearTimeout(pressTimer.current);
@@ -448,37 +459,8 @@ export function QuranReader({
         setTap({ surah: surahNumber, from: ayahNumber, to: ayahNumber });
     };
 
-    // On the phone the two second timer in the page never reaches its end: the WebView starts its
-    // own long press at about half a second, tells the page the touch was cancelled, and the panel
-    // never opened. The wrapper measures the press on the raw touch stream instead and asks for the
-    // ayah under the finger by its place on the screen.
-    useEffect(() => {
-        const holder = window as unknown as { __salatakHoldAt?: (x: number, y: number) => void };
-        holder.__salatakHoldAt = (x: number, y: number) => {
-            const dpr = window.devicePixelRatio || 1;
-            // The reader keeps a transparent sheet over the page to catch a tap that misses an
-            // ayah, so the top element at a point is not the word itself: the stack is walked
-            // until the ayah under the finger turns up.
-            const stack = document.elementsFromPoint(x / dpr, y / dpr) as HTMLElement[];
-            const key = stack.map((el) => el.closest('[data-ayah]')).find(Boolean)?.getAttribute('data-ayah') ?? '';
-            const [surahNumber, ayahNumber] = key.split(':').map((part) => Number(part));
-            if (!surahNumber || !ayahNumber) return;
-            // The finger is still down when this opens, so the click that follows the lift belongs
-            // to the press that opened the sheet, and must not put it away again.
-            const swallow = (event: Event) => {
-                event.stopPropagation();
-                event.preventDefault();
-                window.removeEventListener('click', swallow, true);
-            };
-            window.addEventListener('click', swallow, true);
-            window.setTimeout(() => window.removeEventListener('click', swallow, true), 1200);
-            openAyah(surahNumber, ayahNumber);
-        };
-        return () => {
-            delete holder.__salatakHoldAt;
-        };
-    }, []);
-
+    // The ayah list has no room for a two second hold: a press of half a second opens the sheet
+    // there, and the page keeps the long hold because reading it is a slower thing.
     const startPress = (surahNumber: number, ayahNumber: number) => {
         clearPress();
         pressTimer.current = window.setTimeout(() => {
@@ -487,7 +469,158 @@ export function QuranReader({
         }, 450);
     };
 
+    const clearMark = () => {
+        setTap(null);
+        setPicked(null);
+        onClearHold?.();
+    };
 
+    // The ayah he is working with, drawn as one band across its line while the sheet is up.
+    const activeMark = tap;
+
+    const swallowNextClick = () => {
+        const swallow = (event: Event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            window.removeEventListener('click', swallow, true);
+        };
+        window.addEventListener('click', swallow, true);
+        window.setTimeout(() => window.removeEventListener('click', swallow, true), 1200);
+    };
+
+    // The ayah he was pressing, as the page itself saw it. The wrapper asks for this by name, with
+    // no coordinates and no hit test, so nothing depends on the page receiving the whole gesture.
+    const openHeld = () => {
+        const pressed = (window as unknown as { __salatakPressed?: { surah: number; ayah: number } })
+            .__salatakPressed;
+        if (!pressed || !pressed.surah || !pressed.ayah) return false;
+        swallowNextClick();
+        openAyah(pressed.surah, pressed.ayah);
+        return true;
+    };
+
+    // The last resort: something always opens. The first ayah of the page he is on.
+    const openPageAyah = () => {
+        const info = PAGE_INFO[page - 1];
+        let first = { surah: info?.surah ?? 1, ayah: 1 };
+        for (let s = 0; s < AYAH_PAGE.length; s += 1) {
+            const row = AYAH_PAGE[s];
+            for (let a = 0; a < row.length; a += 1) {
+                if (row[a] === page) {
+                    first = { surah: s + 1, ayah: a + 1 };
+                    s = AYAH_PAGE.length;
+                    break;
+                }
+            }
+        }
+        swallowNextClick();
+        openAyah(first.surah, first.ayah);
+        return true;
+    };
+
+    useEffect(() => {
+        const holder = window as unknown as Record<string, unknown>;
+        holder.__salatakTurn = (progress: number) => {
+            const signed = Number(progress) || 0;
+            const d = dragTurn.current;
+            if (!d) {
+                if (Math.abs(signed) < 0.02) return;
+                if (!startTurn(signed > 0 ? 1 : -1)) return;
+                const started = dragTurn.current;
+                if (!started) return;
+                started.p = Math.min(1, Math.abs(signed));
+                paintTurn(started.p, started.dir);
+                return;
+            }
+            moveTurn(Math.abs(signed));
+        };
+        holder.__salatakTurnRelease = (commit: number) => releaseTurn(Boolean(commit));
+        holder.__salatakOpenHeld = () => openHeld();
+        holder.__salatakOpenPageAyah = () => openPageAyah();
+        return () => {
+            delete holder.__salatakTurn;
+            delete holder.__salatakTurnRelease;
+            delete holder.__salatakOpenHeld;
+            delete holder.__salatakOpenPageAyah;
+        };
+        // The openers read the page he is on, so they are registered again when it changes.
+    }, [page]);
+
+    const surfaceDown = (event: React.PointerEvent) => {
+        if (dragTurn.current) return;
+        swipe.current = { x: event.clientX, y: event.clientY };
+        lastTurn.current = Date.now();
+    };
+    const surfaceMove = (x: number, y: number) => {
+        const d = dragTurn.current;
+        const start = swipe.current;
+        if (d && d.live) {
+            moveTurn(Math.abs(x - d.x) / d.width);
+            return;
+        }
+        if (!start) return;
+        const dx = x - start.x;
+        const dy = y - start.y;
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) {
+            swipe.current = null;
+            return;
+        }
+        if (!startTurn(dx > 0 ? 1 : -1)) {
+            swipe.current = null;
+            return;
+        }
+        const active = dragTurn.current;
+        if (!active) return;
+        active.x = start.x;
+        active.y = start.y;
+        active.at = Date.now();
+        moveTurn(Math.abs(dx) / active.width);
+    };
+    const surfaceUp = (x: number, y: number) => {
+        const start = swipe.current;
+        swipe.current = null;
+        showChrome();
+        const d = dragTurn.current;
+        if (d && d.live) {
+            const travelled = Math.abs(x - d.x);
+            const speed = travelled / Math.max(1, Date.now() - d.at);
+            releaseTurn(d.p > 0.45 || (speed > 0.35 && travelled > 24));
+            return;
+        }
+        if (!start) return;
+        // A flick that never reached this side as movement: one clean page either way.
+        const dx = x - start.x;
+        const dy = y - start.y;
+        if (Math.abs(dx) < 70 || Math.abs(dy) > 40) return;
+        if (Date.now() - lastTurn.current < 350) return;
+        if (dx > 0 && page < TOTAL_PAGES) {
+            lastTurn.current = Date.now();
+            if (startTurn(1)) releaseTurn(true);
+        } else if (dx < 0 && page > 1) {
+            lastTurn.current = Date.now();
+            if (startTurn(-1)) releaseTurn(true);
+        }
+    };
+    const surfaceTouchStart = (event: React.TouchEvent) => {
+        if (dragTurn.current) return;
+        const touch = event.touches[0];
+        if (!touch) return;
+        swipe.current = { x: touch.clientX, y: touch.clientY };
+        lastTurn.current = Date.now();
+    };
+    const surfaceTouchMove = (event: React.TouchEvent) => {
+        const touch = event.touches[0];
+        if (touch) surfaceMove(touch.clientX, touch.clientY);
+    };
+    const surfaceTouchEnd = (event: React.TouchEvent) => {
+        const touch = event.changedTouches[0];
+        if (!touch) {
+            swipe.current = null;
+            return;
+        }
+        surfaceUp(touch.clientX, touch.clientY);
+    };
 
     // A tap anywhere off the ayah puts the selection away; a tap on another ayah replaces it.
     const clearOutside = (event: React.MouseEvent) => {
@@ -504,7 +637,9 @@ export function QuranReader({
     return (
         <div
             className={immersive ? 'qur-read is-immersive' : 'qur-read'}
-            onClick={clearOutside} onPointerDown={surfaceDown} onPointerUp={surfaceUp} onTouchStart={surfaceTouchStart} onTouchEnd={surfaceTouchEnd}
+            onClick={clearOutside} onPointerDown={surfaceDown} onPointerUp={(event) => surfaceUp(event.clientX, event.clientY)}
+            onPointerMove={(event) => surfaceMove(event.clientX, event.clientY)} onPointerCancel={(event) => surfaceUp(event.clientX, event.clientY)}
+            onTouchStart={surfaceTouchStart} onTouchMove={surfaceTouchMove} onTouchEnd={surfaceTouchEnd}
         >
             <div className="qur-toolbar">
                 <button type="button" className="qur-tool" onClick={() => setMarksOpen(true)}>
@@ -546,11 +681,12 @@ export function QuranReader({
                 <>
                     <div className="ms-scroll">
                     <div
-                        className={`ms-turn${under ? ' is-turning' : ''}${settling ? ' is-settling' : ''}`}
+                        ref={turnRef}
+                        className={`ms-turn${settling ? ' is-settling' : ''}`}
                         data-dir={under ? (under.dir > 0 ? 'next' : 'prev') : undefined}
                     >
                         {under ? (
-                            <div className="ms-turn-under" key={`u${under.page}`} aria-hidden="true">
+                            <div className="ms-turn-under" key={`u${under.page}`} ref={underRef} aria-hidden="true">
                                 <MushafPage
                                     s={s}
                                     lang={lang}
@@ -560,7 +696,7 @@ export function QuranReader({
                                 />
                             </div>
                         ) : null}
-                        <div className="ms-turn-live" key={page}>
+                        <div className="ms-turn-live" key={page} ref={liveRef}>
                             <MushafPage
                                 s={s}
                                 lang={lang}

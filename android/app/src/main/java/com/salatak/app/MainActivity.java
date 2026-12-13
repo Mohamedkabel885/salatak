@@ -36,22 +36,58 @@ public class MainActivity extends BridgeActivity {
                         ? ((WebView) view).getHitTestResult()
                         : null;
                 int type = hit != null ? hit.getType() : WebView.HitTestResult.UNKNOWN_TYPE;
-                return type != WebView.HitTestResult.EDIT_TEXT_TYPE;
+                if (type == WebView.HitTestResult.EDIT_TEXT_TYPE) {
+                    return false;
+                }
+                // The WebView's own long press proves the finger has been still for its timeout, so
+                // this is a second way into the same panel when the touch stream never reached the
+                // activity at all. The rest of the second is waited out here.
+                holdHandler.removeCallbacks(holdFire);
+                holdArmed = true;
+                holdHandler.postDelayed(holdFire, 400);
+                return true;
             }
         });
     }
 
-    // The page's own hold timer never reaches its end on the phone: the WebView starts its
-    // own long press at about half a second and tells the page the touch was cancelled, so the ayah
-    // panel never opened no matter how long he held. The press is measured here instead, on the raw
-    // touch stream the system gives this view, and the page is asked to open the ayah under the
-    // finger. One second, and a finger that travels cancels it, so an ordinary tap opens nothing.
-    // Nothing is consumed: the page still gets its own taps and scrolls.
+    // Two gestures live here, both measured on the raw touch stream: the one second hold that opens
+    // the ayah panel, and the sideways drag that turns the page. Neither depends on the page hearing
+    // the gesture: the WebView takes a drag for a scroll and starts its own long press at about half
+    // a second, and either one takes the touch stream away from the page before it can finish.
     private final Handler holdHandler = new Handler(Looper.getMainLooper());
-    private float holdX;
-    private float holdY;
-    private boolean holdArmed;
     private static final long HOLD_MS = 1000;
+    private static final float HOLD_SLIP_DP = 28f;
+    private static final float TURN_SLIP_DP = 8f;
+
+    private float downX;
+    private float downY;
+    private long downAt;
+    private boolean holdArmed;
+    private boolean dragging;
+    private boolean scrolling;
+    private float dragProgress;
+    private long lastTurnCall;
+    private final StringBuilder trace = new StringBuilder();
+
+    private void noteTrace(String part) {
+        if (trace.length() > 0) {
+            trace.append(" · ");
+        }
+        trace.append(part);
+        AlarmStore.noteTrace(this, trace.toString());
+    }
+
+    private float dp(float value) {
+        return value * getResources().getDisplayMetrics().density;
+    }
+
+    private void runJs(String script, ValueCallback<String> back) {
+        WebView web = getBridge() != null ? getBridge().getWebView() : null;
+        if (web == null) {
+            return;
+        }
+        web.evaluateJavascript(script, back);
+    }
 
     private final Runnable holdFire = new Runnable() {
         @Override
@@ -60,15 +96,23 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             holdArmed = false;
-            WebView web = getBridge() != null ? getBridge().getWebView() : null;
-            if (web == null) {
-                return;
-            }
-            // The page divides these by its own pixel ratio, so they are handed over as they came.
-            web.evaluateJavascript(
-                    "(function(){try{window.__salatakHoldAt&&window.__salatakHoldAt("
-                            + holdX + "," + holdY + ")}catch(e){}})()",
-                    null);
+            noteTrace("المؤقت");
+            // No coordinates and no hit test: the page kept the ayah it saw under the finger, and
+            // it is asked for that by name. If it never saw the press, the second call opens the
+            // first ayah of the page he is on, so something always appears.
+            runJs(
+                    "(function(){try{return window.__salatakOpenHeld&&window.__salatakOpenHeld()?'1':'0'}catch(e){return '0'}})()",
+                    new ValueCallback<String>() {
+                        @Override
+                        public void onReceiveValue(String value) {
+                            if (value != null && value.contains("1")) {
+                                noteTrace("الصفحة ردّت");
+                                return;
+                            }
+                            noteTrace("احتياطي");
+                            runJs("(function(){try{return window.__salatakOpenPageAyah&&window.__salatakOpenPageAyah()?'1':'0'}catch(e){return '0'}})()", null);
+                        }
+                    });
         }
     };
 
@@ -76,29 +120,76 @@ public class MainActivity extends BridgeActivity {
     public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
-            holdX = event.getX();
-            holdY = event.getY();
+            downX = event.getX();
+            downY = event.getY();
+            downAt = System.currentTimeMillis();
             holdArmed = true;
+            dragging = false;
+            scrolling = false;
+            dragProgress = 0;
+            trace.setLength(0);
+            noteTrace("اللمسة وصلت");
             holdHandler.removeCallbacks(holdFire);
             holdHandler.postDelayed(holdFire, HOLD_MS);
         } else if (action == MotionEvent.ACTION_MOVE) {
-            if (holdArmed) {
-                float slip = 16f * getResources().getDisplayMetrics().density;
-                float dx = event.getX() - holdX;
-                float dy = event.getY() - holdY;
-                if (dx * dx + dy * dy > slip * slip) {
-                    // The finger travelled: this is a scroll, not a press.
+            float dx = event.getX() - downX;
+            float dy = event.getY() - downY;
+            if (!dragging && !scrolling) {
+                if (Math.abs(dx) > dp(TURN_SLIP_DP) && Math.abs(dx) > Math.abs(dy)) {
+                    // Sideways: this is a page turn, not a press.
+                    dragging = true;
                     holdHandler.removeCallbacks(holdFire);
                     holdArmed = false;
+                    lastTurnCall = 0;
+                    noteTrace("سحب");
+                } else if (Math.abs(dy) > dp(TURN_SLIP_DP) && Math.abs(dy) >= Math.abs(dx)) {
+                    // Up and down: the page scrolls, and nothing here is a gesture of ours.
+                    scrolling = true;
+                    holdHandler.removeCallbacks(holdFire);
+                    holdArmed = false;
+                } else if (Math.abs(dx) > dp(HOLD_SLIP_DP) || Math.abs(dy) > dp(HOLD_SLIP_DP)) {
+                    // A press that wandered too far to still be a press.
+                    holdHandler.removeCallbacks(holdFire);
+                    holdArmed = false;
+                }
+            }
+            if (dragging) {
+                WebView web = getBridge() != null ? getBridge().getWebView() : null;
+                float cssWidth = web != null && web.getWidth() > 0
+                        ? web.getWidth() / getResources().getDisplayMetrics().density
+                        : 360f;
+                dragProgress = dx / cssWidth;
+                long now = System.currentTimeMillis();
+                if (now - lastTurnCall > 30) {
+                    lastTurnCall = now;
+                    runJs("(function(){try{window.__salatakTurn&&window.__salatakTurn(" + dragProgress + ")}catch(e){}})()", null);
                 }
             }
         } else if (action == MotionEvent.ACTION_UP) {
             holdHandler.removeCallbacks(holdFire);
             holdArmed = false;
+            if (dragging) {
+                float dx = event.getX() - downX;
+                WebView web = getBridge() != null ? getBridge().getWebView() : null;
+                float cssWidth = web != null && web.getWidth() > 0
+                        ? web.getWidth() / getResources().getDisplayMetrics().density
+                        : 360f;
+                float travelled = Math.abs(dx);
+                float speed = travelled / Math.max(1, System.currentTimeMillis() - downAt);
+                boolean commit = Math.abs(dragProgress) > 0.45 || (speed > 0.35f && travelled > dp(24));
+                noteTrace(commit ? "تقليب" : "رجوع");
+                runJs("(function(){try{window.__salatakTurnRelease&&window.__salatakTurnRelease(" + (commit ? "1" : "0") + ")}catch(e){}})()", null);
+                dragging = false;
+            }
         } else if (action == MotionEvent.ACTION_CANCEL) {
-            // A cancel with the finger still on an ayah is the WebView's own long press talking.
-            // The press keeps counting unless the finger actually travelled, which is what makes
-            // the gesture survive the very thing that was killing it.
+            // A cancel with the finger still on an ayah is the WebView's own long press talking, so
+            // the press keeps counting. A drag that was already a turn is closed as a return.
+            if (dragging) {
+                runJs("(function(){try{window.__salatakTurnRelease&&window.__salatakTurnRelease(0)}catch(e){}})()", null);
+                dragging = false;
+                holdHandler.removeCallbacks(holdFire);
+                holdArmed = false;
+            }
         }
         return super.dispatchTouchEvent(event);
     }

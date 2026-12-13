@@ -151,7 +151,32 @@ public class SalatakPlugin extends Plugin {
         status.put("exact", AlarmStore.exactAllowed(getContext()));
         status.put("scheduled", AlarmStore.count(getContext()));
         status.put("adhanError", AlarmStore.lastError(getContext()));
+        status.put("overlay", Settings.canDrawOverlays(getContext()));
+        status.put("holdTrace", AlarmStore.trace(getContext()));
         call.resolve(status);
+    }
+
+    /** Whether the app may bring the adhan screen up over whatever else is open. */
+    @PluginMethod
+    public void overlayStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("allowed", Settings.canDrawOverlays(getContext()));
+        call.resolve(result);
+    }
+
+    /** Straight to the row that allows it, the same way the battery exemption is asked for. */
+    @PluginMethod
+    public void requestOverlay(PluginCall call) {
+        Context context = getContext();
+        try {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + context.getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Exception ignored) {
+            // a phone without that screen keeps the notification, which is the fallback anyway
+        }
+        call.resolve();
     }
 
     /** Opens the system screen that grants the battery exemption, straight on this app's row. */

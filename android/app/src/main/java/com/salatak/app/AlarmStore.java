@@ -20,6 +20,7 @@ public final class AlarmStore {
     private static final String KEY_LIST = "list";
     private static final String KEY_EXACT = "exact";
     private static final String KEY_ERROR = "adhan_error";
+    private static final String KEY_TRACE = "holdTrace";
     private static final int BASE_REQUEST = 1100;
     public static final int MAX_ALARMS = 24;
 
@@ -58,6 +59,15 @@ public final class AlarmStore {
 
     public static void noteError(Context context, String message) {
         prefs(context).edit().putString(KEY_ERROR, message == null ? "" : message).apply();
+    }
+
+    /** The last thing the hold went through, so the next failure is located and not guessed. */
+    public static void noteTrace(Context context, String message) {
+        prefs(context).edit().putString(KEY_TRACE, message == null ? "" : message).apply();
+    }
+
+    public static String trace(Context context) {
+        return prefs(context).getString(KEY_TRACE, "");
     }
 
     /** The adhan played after all: the old reason is not true any more, so it goes away. */
