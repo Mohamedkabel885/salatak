@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.media.VolumeProvider;
@@ -13,6 +14,10 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -26,6 +31,9 @@ public class AdhanService extends Service {
     private static final int NOTIFICATION_ID = 7101;
 
     private MediaPlayer player;
+    // The adhan plays out of the asset table, and that handle has to stay open for as long as the
+    // sound does: closing it under the player is what would cut the adhan off mid-word.
+    private AssetFileDescriptor assetFd;
     // While the adhan plays this session holds the phone's volume keys, so pressing either of them
     // stops the sound instead of turning the volume up or down. It works with the app closed,
     // because the sound lives here in the service and not in the page.
@@ -76,14 +84,68 @@ public class AdhanService extends Service {
     }
 
     /** A relative path is a file inside the APK, which needs no network and cannot 404. */
-    private String resolve(String source) {
-        if (source == null || source.isEmpty()) {
-            return null;
+    private static boolean isInsideApk(String source) {
+        return source != null
+                && !source.isEmpty()
+                && !source.startsWith("http://")
+                && !source.startsWith("https://")
+                && !source.startsWith("file://")
+                && !source.startsWith("/");
+    }
+
+    private void closeAsset() {
+        if (assetFd == null) return;
+        try {
+            assetFd.close();
+        } catch (Exception ignored) {
+            // already closed
         }
-        if (source.startsWith("http://") || source.startsWith("https://") || source.startsWith("file://")) {
-            return source;
+        assetFd = null;
+    }
+
+    // A file inside the APK has no address on the disk. The player cannot open
+    // file:///android_asset/..., which is why the alarm came up with its notification and no
+    // sound: it is read through the asset table instead, and if that ever fails, the same bytes
+    // are written into the cache once and played from there.
+    private boolean setSource(String url) {
+        if (isInsideApk(url)) {
+            String name = "public/" + url.replaceFirst("^/+", "");
+            try {
+                assetFd = getAssets().openFd(name);
+                player.setDataSource(assetFd.getFileDescriptor(), assetFd.getStartOffset(), assetFd.getLength());
+                return true;
+            } catch (Exception notAFile) {
+                closeAsset();
+            }
+            try {
+                File out = new File(getCacheDir(), "adhan/" + name.replace('/', '_'));
+                if (!out.exists() || out.length() == 0) {
+                    File dir = out.getParentFile();
+                    if (dir != null) dir.mkdirs();
+                    InputStream in = getAssets().open(name);
+                    FileOutputStream os = new FileOutputStream(out);
+                    byte[] buffer = new byte[65536];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) {
+                        os.write(buffer, 0, read);
+                    }
+                    in.close();
+                    os.close();
+                }
+                player.setDataSource(out.getAbsolutePath());
+                return true;
+            } catch (Exception error) {
+                reportFailure("asset " + name + ": " + error.getMessage());
+                return false;
+            }
         }
-        return "file:///android_asset/public/" + source.replaceFirst("^/+", "");
+        try {
+            player.setDataSource(url);
+            return true;
+        } catch (Exception error) {
+            reportFailure(String.valueOf(error.getMessage()));
+            return false;
+        }
     }
 
     private void reportFailure(String why) {
@@ -103,8 +165,7 @@ public class AdhanService extends Service {
     }
 
     private void play(String url) {
-        final String source = resolve(url);
-        if (source == null) {
+        if (url == null || url.isEmpty()) {
             reportFailure("no adhan file");
             return;
         }
@@ -112,13 +173,16 @@ public class AdhanService extends Service {
             if (player != null) {
                 player.release();
             }
+            closeAsset();
             player = new MediaPlayer();
             player.setAudioAttributes(
                     new AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_ALARM)
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build());
-            player.setDataSource(source);
+            if (!setSource(url)) {
+                return;
+            }
             player.setOnPreparedListener(MediaPlayer::start);
             player.setOnCompletionListener(mp -> stopEverything());
             player.setOnErrorListener((mp, what, extra) -> {
@@ -172,6 +236,7 @@ public class AdhanService extends Service {
             player.release();
             player = null;
         }
+        closeAsset();
         stopForeground(true);
         stopSelf();
     }
