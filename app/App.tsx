@@ -90,7 +90,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٤٨';
+const APP_VERSION = 'نسخة ١٤٩';
 
 function quranCardIcon(kind: string) {
     if (kind === 'listen') {
@@ -2299,7 +2299,7 @@ export function App() {
     const settingsAboutPage = settingsSubPage(<>
             {checkUpdateRow}
             <p className="sal-note">{t.adhanCredit}</p>
-            <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 148'}</p>
+            <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 149'}</p>
         </>,
     );
 

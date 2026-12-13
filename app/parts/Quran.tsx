@@ -321,27 +321,103 @@ export function QuranReader({
     // browser derives from them stop arriving the moment it takes the drag for a scroll.
     const swipe = useRef<{ x: number; y: number } | null>(null);
     const lastTurn = useRef(0);
-    // The page he is leaving stays painted under the one coming in for the length of the turn, so
-    // the two are connected and nothing empty ever shows between them.
-    const [ghost, setGhost] = useState<{ page: number; dir: 1 | -1 } | null>(null);
+    // The turn follows the finger, the way a printed page does: the page he is holding slides
+    // with the drag and the page it is heading to sits painted underneath it, so the two are
+    // connected the whole way and nothing empty ever shows between them. Letting go either
+    // finishes the turn or puts the page back, whichever the drag was closer to.
+    const turnRef = useRef<HTMLDivElement | null>(null);
+    const liveRef = useRef<HTMLDivElement | null>(null);
+    const underRef = useRef<HTMLDivElement | null>(null);
+    const drag = useRef<{ x: number; y: number; dx: number; on: boolean; decided: boolean; t: number; lastX: number; v: number } | null>(null);
+    const settleTimer = useRef<number | null>(null);
+    const [under, setUnder] = useState<{ page: number; dir: 1 | -1 } | null>(null);
+    const [armed, setArmed] = useState(false);
+    const [settling, setSettling] = useState(false);
     const [pageWidth, setPageWidth] = useState(0);
-    const ghostTimer = useRef<number | null>(null);
+
+    const clearSettle = () => {
+        if (settleTimer.current !== null) {
+            window.clearTimeout(settleTimer.current);
+            settleTimer.current = null;
+        }
+    };
+    useEffect(() => () => clearSettle(), []);
+
+    // The drag itself: the page on screen moves with the finger, the page underneath gives a
+    // little the other way so the two read as one sheet sliding over another.
+    const moveDrag = (dx: number) => {
+        const width = turnRef.current?.clientWidth || 0;
+        const at = Math.max(-width, Math.min(width, dx));
+        const live = liveRef.current;
+        const below = underRef.current;
+        if (live) {
+            live.style.transform = `translate3d(${at}px, 0, 0)`;
+            // The lifted sheet casts a shadow on the page under it, and the further it is lifted
+            // the deeper the shadow. Only an opacity moves, so the phone never repaints the page.
+            live.style.setProperty('--ms-edge', String(Math.min(1, Math.abs(at) / Math.max(1, width * 0.55))));
+        }
+        if (below) below.style.transform = `translate3d(${-at * 0.22}px, 0, 0)`;
+    };
+
+    const resetDrag = () => {
+        const live = liveRef.current;
+        const below = underRef.current;
+        if (live) {
+            live.style.transition = '';
+            live.style.transform = '';
+            live.style.removeProperty('--ms-edge');
+        }
+        if (below) {
+            below.style.transition = '';
+            below.style.transform = '';
+        }
+    };
+
+    // Let go: either finish the turn from wherever the finger left the page, or put it back.
+    const settle = (dir: 1 | -1, commit: boolean) => {
+        const width = turnRef.current?.clientWidth || 0;
+        const live = liveRef.current;
+        clearSettle();
+        if (!live || !width) {
+            resetDrag();
+            setUnder(null);
+            setArmed(false);
+            if (commit) onPage(page + dir);
+            return;
+        }
+        // The rest of the way takes as long as it needs at the speed the finger was already
+        // moving, with a floor and a ceiling, so a short finish never crawls and a long one never
+        // snaps. The curve is the same one the drag was already following.
+        const moved = Math.abs(Number((live.style.transform.match(/(-?[\d.]+)px/) || ['', '0'])[1]) || 0);
+        const remain = commit ? Math.max(1, width - moved) : moved;
+        const ms = Math.max(130, Math.min(240, Math.round(remain / 2.4)));
+        live.style.transition = `transform ${ms}ms cubic-bezier(0.22, 0.61, 0.36, 1)`;
+        live.style.transform = `translate3d(${commit ? dir * width : 0}px, 0, 0)`;
+        settleTimer.current = window.setTimeout(() => {
+            settleTimer.current = null;
+            resetDrag();
+            setUnder(null);
+            setArmed(false);
+            if (commit) {
+                onPage(page + dir);
+                // The page that just landed keeps a soft shadow for a moment, the way a sheet
+                // dropped onto another does, and then it is gone.
+                setSettling(true);
+                settleTimer.current = window.setTimeout(() => {
+                    settleTimer.current = null;
+                    setSettling(false);
+                }, 420);
+            }
+        }, ms + 16);
+    };
+
+    // A quick flick with no drag behind it (a mouse, or a very short flick) still turns.
     const turnTo = (n: number) => {
         if (n < 1 || n > TOTAL_PAGES || n === page) return;
-        setGhost({ page, dir: n > page ? 1 : -1 });
-        onPage(n);
-        if (ghostTimer.current !== null) window.clearTimeout(ghostTimer.current);
-        ghostTimer.current = window.setTimeout(() => {
-            ghostTimer.current = null;
-            setGhost(null);
-        }, 320);
+        const dir: 1 | -1 = n > page ? 1 : -1;
+        setUnder({ page: n, dir });
+        window.requestAnimationFrame(() => settle(dir, true));
     };
-    useEffect(
-        () => () => {
-            if (ghostTimer.current !== null) window.clearTimeout(ghostTimer.current);
-        },
-        [],
-    );
     const tryTurn = (dx: number, dy: number) => {
         // A page turn is a mostly sideways drag; anything that leans vertical is a scroll.
         if (Math.abs(dx) < 70 || Math.abs(dy) > 40) return;
@@ -371,14 +447,68 @@ export function QuranReader({
     };
     const surfaceTouchStart = (event: React.TouchEvent) => {
         const touch = event.touches[0];
-        if (touch) swipe.current = { x: touch.clientX, y: touch.clientY };
+        if (!touch) return;
+        swipe.current = { x: touch.clientX, y: touch.clientY };
+        drag.current = { x: touch.clientX, y: touch.clientY, dx: 0, on: true, decided: false, t: Date.now(), lastX: touch.clientX, v: 0 };
+    };
+    const surfaceTouchMove = (event: React.TouchEvent) => {
+        const held = drag.current;
+        const touch = event.touches[0];
+        if (!held || !held.on || !touch) return;
+        const dx = touch.clientX - held.x;
+        const dy = touch.clientY - held.y;
+        if (!held.decided) {
+            if (Math.abs(dx) < 4) return;
+            // A drag that leans up or down belongs to the scroll, not to the page.
+            if (Math.abs(dy) > Math.abs(dx)) {
+                held.on = false;
+                return;
+            }
+            const target = dx > 0 ? page + 1 : page - 1;
+            if (target < 1 || target > TOTAL_PAGES) {
+                held.on = false;
+                return;
+            }
+            // The page it is heading to is put on the screen before the sheet moves at all, so the
+            // work of drawing it is done while his finger is still on its way, not in the middle
+            // of the turn.
+            if (!under || under.page !== target) {
+                setUnder({ page: target, dir: dx > 0 ? 1 : -1 });
+                return;
+            }
+            if (Math.abs(dx) < 10) return;
+            held.decided = true;
+            setArmed(true);
+        }
+        // How fast the finger is going, so a quick flick finishes the turn even when it is short
+        // and a slow drag that has not gone far enough puts the page back.
+        const now = Date.now();
+        const dt = now - held.t;
+        if (dt > 0) held.v = (touch.clientX - held.lastX) / dt;
+        held.t = now;
+        held.lastX = touch.clientX;
+        held.dx = dx;
+        moveDrag(dx);
     };
     const surfaceTouchEnd = (event: React.TouchEvent) => {
         const start = swipe.current;
+        const held = drag.current;
         swipe.current = null;
+        drag.current = null;
         showChrome();
         const touch = event.changedTouches[0];
-        if (!start || !touch) return;
+        if (!touch) return;
+        if (held && held.decided) {
+            const width = turnRef.current?.clientWidth || 1;
+            const dir: 1 | -1 = held.dx > 0 ? 1 : -1;
+            const far = Math.abs(held.dx) > width * 0.22;
+            // A flick counts when it is going the same way as the drag; a flick back is a change
+            // of mind and puts the page where it was.
+            const flick = held.v * dir > 0.5;
+            settle(dir, far || flick);
+            return;
+        }
+        if (!start) return;
         tryTurn(touch.clientX - start.x, touch.clientY - start.y);
     };
 
@@ -442,7 +572,7 @@ export function QuranReader({
     return (
         <div
             className={immersive ? 'qur-read is-immersive' : 'qur-read'}
-            onClick={clearOutside} onPointerDown={surfaceDown} onPointerUp={surfaceUp} onTouchStart={surfaceTouchStart} onTouchEnd={surfaceTouchEnd}
+            onClick={clearOutside} onPointerDown={surfaceDown} onPointerUp={surfaceUp} onTouchStart={surfaceTouchStart} onTouchMove={surfaceTouchMove} onTouchEnd={surfaceTouchEnd}
         >
             <div className="qur-toolbar">
                 <button type="button" className="qur-tool" onClick={() => setMarksOpen(true)}>
@@ -483,8 +613,23 @@ export function QuranReader({
             {mode === 'page' ? (
                 <>
                     <div className="ms-scroll">
-                    <div className={`ms-turn${ghost ? ' is-turning' : ''}`} data-dir={ghost ? (ghost.dir > 0 ? 'next' : 'prev') : undefined}>
-                        <div className="ms-turn-live" key={page}>
+                    <div
+                        ref={turnRef}
+                        className={`ms-turn${under ? ' is-turning' : ''}${settling ? ' is-settling' : ''}`}
+                        data-dir={under ? (under.dir > 0 ? 'next' : 'prev') : undefined}
+                    >
+                        {under ? (
+                            <div className={`ms-turn-under${armed ? ' is-armed' : ''}`} ref={underRef} key={`u${under.page}`} aria-hidden="true">
+                                <MushafPage
+                                    s={s}
+                                    lang={lang}
+                                    page={under.page}
+                                    active={null}
+                                    onAyah={() => undefined}
+                                />
+                            </div>
+                        ) : null}
+                        <div className="ms-turn-live" ref={liveRef} key={page}>
                             <MushafPage
                                 s={s}
                                 lang={lang}
@@ -496,17 +641,7 @@ export function QuranReader({
                                 onWidth={setPageWidth}
                             />
                         </div>
-                        {ghost ? (
-                            <div className="ms-turn-ghost" key={`g${ghost.page}`} aria-hidden="true">
-                                <MushafPage
-                                    s={s}
-                                    lang={lang}
-                                    page={ghost.page}
-                                    active={null}
-                                    onAyah={() => undefined}
-                                />
-                            </div>
-                        ) : null}
+                        <div className="ms-turn-shade" aria-hidden="true" />
                     </div>
                     </div>
                     {pageWidth > 0 ? (
