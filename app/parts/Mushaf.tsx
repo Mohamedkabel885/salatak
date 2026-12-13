@@ -88,8 +88,8 @@ type PageProps = {
     onHold?: (surah: number, ayah: number) => void;
     /** Opens the surah index from the page itself; the head name is the door to it. */
     onIndex?: () => void;
-    /** The width the page settled at, so the pages either side can be measured before they show. */
-    onWidth?: (width: number) => void;
+    /** A short tap, on the ayah or off it: the selection goes away. */
+    onClear?: () => void;
 };
 
 // The size each page needs at a given width, worked out once and kept. A page measured before it
@@ -225,7 +225,7 @@ function MushafLines({
     );
 }
 
-export function MushafPage({ s, lang, page, active, onAyah, onHold, onIndex, onWidth }: PageProps) {
+function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onIndex }: PageProps) {
     const boxRef = useRef<HTMLDivElement>(null);
     const probeRef = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState(lastFit);
@@ -258,15 +258,15 @@ export function MushafPage({ s, lang, page, active, onAyah, onHold, onIndex, onW
         }, 500);
     };
 
-    const tapAyah = (surah: number, ayah: number) => {
+    const tapAyah = () => {
         // The click that follows a hold belongs to that hold, however long he kept his
         // finger down; the next press resets the flag, so no later tap is ever swallowed.
         if (holdRef.current.fired) {
             holdRef.current.fired = false;
             return;
         }
-        // A plain tap opens the same options the hold does, so the ayah is never a dead target.
-        onAyah(surah, ayah);
+        // A short tap does not open anything: it puts the selection away, on the ayah or off it.
+        onClear?.();
     };
 
     useEffect(() => {
@@ -321,9 +321,8 @@ export function MushafPage({ s, lang, page, active, onAyah, onHold, onIndex, onW
         if (next === null) return;
         fitSizes.set(fitKey(page, avail), next);
         lastFit = next;
-        if (onWidth) onWidth(avail);
         setSize((prev) => (Math.abs(prev - next) < 0.05 ? prev : next));
-    }, [page, ready, tick, onWidth]);
+    }, [page, ready, tick]);
 
     // The ayah marks keep their own size, so a line can still spill a few pixels past the box
     // the fit measured. One more pass, measured on the real render, takes that back.
@@ -389,35 +388,17 @@ export function MushafPage({ s, lang, page, active, onAyah, onHold, onIndex, onW
     );
 }
 
-/** One of the two pages either side of the one on screen, measured before he reaches it. */
-export function PagePrewarm({ s, page, width }: { s: Strings; page: number; width: number }) {
-    const wrapRef = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => {
-        const wrap = wrapRef.current;
-        if (!wrap || !width) return;
-        if (fitSizes.has(fitKey(page, width))) return;
-        const next = fitWidth(wrap, width);
-        if (next === null) return;
-        fitSizes.set(fitKey(page, width), next);
-    }, [page, width]);
-    return (
-        <div className="ms-probe" aria-hidden="true">
-            <div ref={wrapRef}>
-                <MushafLines
-                    s={s}
-                    page={page}
-                    active={null}
-                    size={100}
-                    probe
-                    tapAyah={() => undefined}
-                    startHold={() => undefined}
-                    clearHold={() => undefined}
-                />
-            </div>
-        </div>
-    );
-}
-
+// The page only redraws when the page itself, its selection or the theme changes. Everything above
+// it (the clock, the bar over a held ayah, the chrome that hides while he reads) redraws far more
+// often than the printed page needs to, and laying out a page of Uthmanic text is the expensive
+// thing in this screen.
+export const MushafPage = React.memo(MushafPageBody, (prev, next) => {
+    if (prev.page !== next.page || prev.lang !== next.lang || prev.s !== next.s) return false;
+    const a = prev.active;
+    const b = next.active;
+    if (!a || !b) return a === b;
+    return a.surah === b.surah && a.from === b.from && a.to === b.to;
+});
 
 type NavProps = {
     s: Strings;

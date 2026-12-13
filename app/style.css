@@ -858,27 +858,20 @@ body { background: var(--ds-page); }
     inset: 0;
     z-index: 0;
     background: var(--ms-paper);
-    will-change: transform;
-    /* Drawn and laid out as soon as the finger starts moving sideways, shown the moment the sheet
-       actually lifts. */
-    visibility: hidden;
 }
-.ms-turn-under.is-armed { visibility: visible; }
 .ms-turn-live {
     position: relative;
     z-index: 1;
     background: var(--ms-paper);
-    will-change: transform;
 }
-/* The sheet on top casts a shadow onto the one it is uncovering, on the side it is leaving. It
-   is a strip whose opacity follows the lift, so nothing but a composited layer moves. */
+/* The sheet on top casts a shadow onto the one it is uncovering, on the side it is leaving. */
 .ms-turn-live::after {
     content: '';
     position: absolute;
     top: 0;
     bottom: 0;
     width: 22px;
-    opacity: var(--ms-edge, 0);
+    opacity: 0;
     pointer-events: none;
     background: linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3));
 }
@@ -887,6 +880,35 @@ body { background: var(--ds-page); }
     right: -22px;
     background: linear-gradient(270deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3));
 }
+/* The turn itself: 210ms, the page narrows and slides off while the page it is going to comes out
+   from under it. Only transforms and one opacity move, so the phone never lays the text out again
+   mid-turn. */
+.ms-turn[data-dir='next'] .ms-turn-live { transform-origin: right center; }
+.ms-turn[data-dir='prev'] .ms-turn-live { transform-origin: left center; }
+.ms-turn.is-turning .ms-turn-live { will-change: transform; animation: 210ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+.ms-turn.is-turning[data-dir='next'] .ms-turn-live { animation-name: ms-page-out-next; }
+.ms-turn.is-turning[data-dir='prev'] .ms-turn-live { animation-name: ms-page-out-prev; }
+.ms-turn.is-turning .ms-turn-live::after { animation: ms-page-edge 210ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+.ms-turn.is-turning .ms-turn-under { will-change: transform; animation: 210ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+.ms-turn.is-turning[data-dir='next'] .ms-turn-under { animation-name: ms-page-in-next; }
+.ms-turn.is-turning[data-dir='prev'] .ms-turn-under { animation-name: ms-page-in-prev; }
+@keyframes ms-page-out-next {
+    from { transform: translate3d(0, 0, 0) scaleX(1); }
+    to { transform: translate3d(46%, 0, 0) scaleX(0.62); }
+}
+@keyframes ms-page-out-prev {
+    from { transform: translate3d(0, 0, 0) scaleX(1); }
+    to { transform: translate3d(-46%, 0, 0) scaleX(0.62); }
+}
+@keyframes ms-page-in-next {
+    from { transform: translate3d(-12%, 0, 0) scaleX(0.94); }
+    to { transform: translate3d(0, 0, 0) scaleX(1); }
+}
+@keyframes ms-page-in-prev {
+    from { transform: translate3d(12%, 0, 0) scaleX(0.94); }
+    to { transform: translate3d(0, 0, 0) scaleX(1); }
+}
+@keyframes ms-page-edge { from { opacity: 0; } 55% { opacity: 1; } to { opacity: 0.35; } }
 /* A soft shade over the page that has just landed, gone in under half a second. */
 .ms-turn-shade {
     position: absolute;
@@ -899,8 +921,8 @@ body { background: var(--ds-page); }
 .ms-turn.is-settling .ms-turn-shade { animation: ms-turn-shade-out 420ms ease-out both; }
 @keyframes ms-turn-shade-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-    .ms-turn-live,
-    .ms-turn-under { transition: none !important; }
+    .ms-turn.is-turning .ms-turn-live,
+    .ms-turn.is-turning .ms-turn-under { animation-duration: 1ms; }
     .ms-turn.is-settling .ms-turn-shade { animation: none; }
 }
 /* A measuring copy of a page, kept off the screen: the fit reads this instead of resizing the
