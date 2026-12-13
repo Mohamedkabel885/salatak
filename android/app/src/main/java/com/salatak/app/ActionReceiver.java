@@ -14,8 +14,8 @@ public class ActionReceiver extends BroadcastReceiver {
         if (intent == null) {
             return;
         }
-        Intent service = new Intent(context, AdhanService.class);
-        service.setAction(AdhanService.ACTION_STOP);
-        context.startService(service);
+        // Stopping the service takes the notification and the sound down together, and it is the
+        // one way to do it from the background that the system always allows.
+        context.stopService(new Intent(context, AdhanService.class));
     }
 }

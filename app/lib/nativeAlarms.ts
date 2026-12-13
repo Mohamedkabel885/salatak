@@ -66,7 +66,16 @@ export async function nativePowerStatus(): Promise<NativePower | null> {
     if (!api) return null;
     try {
         const state = await api.status();
-        return { ignoring: Boolean(state?.ignoring), notifications: Boolean(state?.notifications) };
+        // Every field the service writes comes through: an exact alarm the phone refused, how many
+        // alarms are held, and the last reason the adhan could not play. Dropping them here is what
+        // would leave the screen saying nothing while the phone was telling it something.
+        return {
+            ignoring: Boolean(state?.ignoring),
+            notifications: Boolean(state?.notifications),
+            exact: typeof state?.exact === 'boolean' ? state.exact : undefined,
+            scheduled: typeof state?.scheduled === 'number' ? state.scheduled : undefined,
+            adhanError: typeof state?.adhanError === 'string' && state.adhanError ? state.adhanError : undefined,
+        };
     } catch {
         return null;
     }

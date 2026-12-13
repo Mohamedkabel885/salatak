@@ -60,6 +60,11 @@ public final class AlarmStore {
         prefs(context).edit().putString(KEY_ERROR, message == null ? "" : message).apply();
     }
 
+    /** The adhan played after all: the old reason is not true any more, so it goes away. */
+    public static void clearError(Context context) {
+        prefs(context).edit().remove(KEY_ERROR).apply();
+    }
+
     /** Sets every alarm in the list, dropping the ones already past. Returns true when exact. */
     public static boolean apply(Context context, JSONArray alarms) {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);

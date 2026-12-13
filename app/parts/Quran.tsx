@@ -448,6 +448,37 @@ export function QuranReader({
         setTap({ surah: surahNumber, from: ayahNumber, to: ayahNumber });
     };
 
+    // On the phone the two second timer in the page never reaches its end: the WebView starts its
+    // own long press at about half a second, tells the page the touch was cancelled, and the panel
+    // never opened. The wrapper measures the press on the raw touch stream instead and asks for the
+    // ayah under the finger by its place on the screen.
+    useEffect(() => {
+        const holder = window as unknown as { __salatakHoldAt?: (x: number, y: number) => void };
+        holder.__salatakHoldAt = (x: number, y: number) => {
+            const dpr = window.devicePixelRatio || 1;
+            // The reader keeps a transparent sheet over the page to catch a tap that misses an
+            // ayah, so the top element at a point is not the word itself: the stack is walked
+            // until the ayah under the finger turns up.
+            const stack = document.elementsFromPoint(x / dpr, y / dpr) as HTMLElement[];
+            const key = stack.map((el) => el.closest('[data-ayah]')).find(Boolean)?.getAttribute('data-ayah') ?? '';
+            const [surahNumber, ayahNumber] = key.split(':').map((part) => Number(part));
+            if (!surahNumber || !ayahNumber) return;
+            // The finger is still down when this opens, so the click that follows the lift belongs
+            // to the press that opened the sheet, and must not put it away again.
+            const swallow = (event: Event) => {
+                event.stopPropagation();
+                event.preventDefault();
+                window.removeEventListener('click', swallow, true);
+            };
+            window.addEventListener('click', swallow, true);
+            window.setTimeout(() => window.removeEventListener('click', swallow, true), 1200);
+            openAyah(surahNumber, ayahNumber);
+        };
+        return () => {
+            delete holder.__salatakHoldAt;
+        };
+    }, []);
+
     const startPress = (surahNumber: number, ayahNumber: number) => {
         clearPress();
         pressTimer.current = window.setTimeout(() => {

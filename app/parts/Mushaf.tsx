@@ -187,6 +187,7 @@ function MushafLines({
                                             key={i}
                                             type="button"
                                             className={`ms-end${endOn ? ' is-active' : ''}`}
+                                            data-ayah={`${token.surah}:${token.n}`}
                                             aria-label={`${s.tafsirLabel} ${arabicNumber(token.n)}`}
                                             onClick={() => tapAyah(token.surah, token.n)}
                                             onPointerDown={(event) => startHold(token.surah, token.n, event)}
@@ -270,7 +271,7 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
 
     useEffect(() => clearHold, []);
 
-    // Two seconds, which is what he asked for: long enough that it never happens by accident while
+    // One second, which is what he asked for: long enough that it never happens by accident while
     // reading, and it still leaves a normal tap well clear of it.
     const startHold = (surah: number, ayah: number, event?: React.PointerEvent) => {
         clearHold();
@@ -287,7 +288,7 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
             holdRef.current.timer = null;
             holdRef.current.fired = true;
             (onHold ?? onAyah)(surah, ayah);
-        }, 2000);
+        }, 1000);
     };
 
     const tapAyah = () => {

@@ -70,6 +70,10 @@ public class AdhanService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_STOP.equals(action)) {
+            // A stop can arrive on a service that was started in the foreground, and the system
+            // expects the notification to go up before it comes down. It is shown for the instant
+            // the stop takes, so that start never looks like one that forgot its notification.
+            startForeground(NOTIFICATION_ID, buildNotification(null));
             stopEverything();
             return START_NOT_STICKY;
         }
@@ -183,7 +187,11 @@ public class AdhanService extends Service {
             if (!setSource(url)) {
                 return;
             }
-            player.setOnPreparedListener(MediaPlayer::start);
+            player.setOnPreparedListener((mp) -> {
+                // It is about to play, so whatever the last attempt failed with is no longer true.
+                AlarmStore.clearError(this);
+                mp.start();
+            });
             player.setOnCompletionListener(mp -> stopEverything());
             player.setOnErrorListener((mp, what, extra) -> {
                 reportFailure("player error " + what);
