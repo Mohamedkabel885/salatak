@@ -220,6 +220,7 @@ export type Strings = {
     tafsirSource: string;
     tafsirSourceLabel: string;
     lastReadLabel: string;
+    continueReading: string;
     savedLabel: string;
     prevSurah: string;
     nextSurah: string;
@@ -677,6 +678,7 @@ export const STRINGS: Record<Lang, Strings> = {
         tafsirSource: 'التفسير الميسر',
         tafsirSourceLabel: 'المصدر',
         lastReadLabel: 'آخر قراءة',
+        continueReading: 'كمّل قراءتك',
         savedLabel: 'المحفوظات',
         prevSurah: 'السورة اللي قبل',
         nextSurah: 'السورة اللي بعد',
@@ -1108,6 +1110,7 @@ export const STRINGS: Record<Lang, Strings> = {
         tafsirSource: 'Tafsir al-Muyassar',
         tafsirSourceLabel: 'Source',
         lastReadLabel: 'Last read',
+        continueReading: 'Continue reading',
         savedLabel: 'Saved',
         prevSurah: 'Previous surah',
         nextSurah: 'Next surah',

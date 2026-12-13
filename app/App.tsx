@@ -15,6 +15,9 @@ import {
     Rows,
     useLocation,
 } from '@instinct/files';
+import { ContinueReading } from './parts/ContinueReading';
+import { MarksSheet } from './parts/AyahSheet';
+import { SurahSheet } from './parts/SurahSheet';
 import { BottomTabs, TABS, TabIcon, isTabOn } from './parts/TabBar';
 import { AdhkarBar } from './parts/AdhkarBar';
 import { ADHKAR, AWRAD, METHODS } from './lib/data';
@@ -100,7 +103,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٦٥';
+const APP_VERSION = 'نسخة ١٦٨';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -283,6 +286,11 @@ export function App() {
     const [page, setPage] = useStored('quran.page.v1', 1);
     const [quranMode, setQuranMode] = useStored('quran.mode.v1', 'page' as 'page' | 'ayah');
     const [marks, setMarks] = useStored('quran.marks.v1', [] as string[]);
+    // The one box on the Quran screen opens these three: where he stopped, what he kept, and the
+    // surahs. They are sheets here because the box lives outside the reader.
+    const [continueSheet, setContinueSheet] = useState(false);
+    const [savedSheet, setSavedSheet] = useState(false);
+    const [indexSheet, setIndexSheet] = useState(false);
     const [surahReciterId, setSurahReciterId, surahReciterSaved] = useStored('surahReciter.v1', 'maher-muaiqly-r1');
     const [surahListen, setSurahListen, surahListenSaved] = useStored('surahListen.v1', 1);
 
@@ -1590,25 +1598,73 @@ export function App() {
                             kind: 'read',
                         },
                         { to: '/quran/listen', label: t.quranListenCard, note: t.quranListenCardNote, kind: 'listen' },
-                    ].map((card) => (
-                        <NavLink
-                            key={card.kind}
-                            to={card.to}
-                            className="sal-tile"
-                            onClick={() => {
-                                if (card.kind === 'read') setPage(savedPage);
-                            }}
-                        >
-                            <span className="sal-tile-icon">{quranCardIcon(card.kind)}</span>
-                            <span className="sal-tile-text">
-                                <span className="sal-tile-label">{card.label}</span>
-                                <span className="sal-tile-note">{card.note}</span>
-                            </span>
-                        </NavLink>
-                    ))}
+                    ].map((card) =>
+                        card.kind === 'read' ? (
+                            <button
+                                key={card.kind}
+                                type="button"
+                                className="sal-tile"
+                                onClick={() => setContinueSheet(true)}
+                            >
+                                <span className="sal-tile-icon">{quranCardIcon(card.kind)}</span>
+                                <span className="sal-tile-text">
+                                    <span className="sal-tile-label">{card.label}</span>
+                                    <span className="sal-tile-note">{card.note}</span>
+                                </span>
+                            </button>
+                        ) : (
+                            <NavLink key={card.kind} to={card.to} className="sal-tile">
+                                <span className="sal-tile-icon">{quranCardIcon(card.kind)}</span>
+                                <span className="sal-tile-text">
+                                    <span className="sal-tile-label">{card.label}</span>
+                                    <span className="sal-tile-note">{card.note}</span>
+                                </span>
+                            </NavLink>
+                        ),
+                    )}
                 </div>
             </Section>
 
+            <ContinueReading
+                hideBox
+                open={continueSheet}
+                onOpenChange={setContinueSheet}
+                s={t}
+                lang={lang}
+                lastRead={lastRead}
+                savedCount={marks.length}
+                onLastRead={() => {
+                    if (!lastRead) return;
+                    setPage(pageOfAyah(lastRead.s, lastRead.a));
+                    window.location.hash = '#/quran/read';
+                }}
+                onSaved={() => setSavedSheet(true)}
+                onIndex={() => setIndexSheet(true)}
+            />
+            <MarksSheet
+                s={t}
+                lang={lang}
+                open={savedSheet}
+                keys={marks}
+                onClose={() => setSavedSheet(false)}
+                onOpenMark={(surahNumber, ayahNumber) => {
+                    setPage(pageOfAyah(surahNumber, ayahNumber));
+                    setSavedSheet(false);
+                    window.location.hash = '#/quran/read';
+                }}
+                onRemove={(key) => setMarks((current) => (current.includes(key) ? current.filter((item) => item !== key) : [key, ...current]))}
+            />
+            <SurahSheet
+                lang={lang}
+                open={indexSheet}
+                onClose={() => setIndexSheet(false)}
+                page={savedPage}
+                onGoPage={(target) => {
+                    setPage(target);
+                    setIndexSheet(false);
+                    window.location.hash = '#/quran/read';
+                }}
+            />
             {khatmaEntry}
         </>
     );

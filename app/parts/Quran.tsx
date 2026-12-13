@@ -695,27 +695,6 @@ export function QuranReader({
 
             </div>
 
-            <div className="qur-jump">
-                <button
-                    type="button"
-                    className="qur-jump-btn"
-                    onClick={() => {
-                        if (!lastRead) return;
-                        onPage(pageOfAyah(lastRead.s, lastRead.a));
-                    }}
-                    disabled={!lastRead}
-                >
-                    <span className="qur-jump-label">{s.lastReadLabel}</span>
-                    <span className="qur-jump-pos">
-                        {lastRead ? `${SURAHS[lastRead.s - 1].name} ${arabicNumber(lastRead.a)}` : '—'}
-                    </span>
-                </button>
-                <button type="button" className="qur-jump-btn" onClick={() => setMarksOpen(true)}>
-                    <span className="qur-jump-label">{s.savedLabel}</span>
-                    <span className="qur-jump-pos">{arabicNumber(marks.length)}</span>
-                </button>
-            </div>
-
             <div className="qur-body" ref={bodyRef}>
             {mode === 'page' ? (
                 <>
