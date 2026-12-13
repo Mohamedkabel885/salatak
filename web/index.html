@@ -21,33 +21,13 @@
         <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
     </head>
     <body>
-        <div id="root">
-            <div class="boot" aria-hidden="true">
-                <p class="boot-name">صلاتك</p>
-            </div>
-        </div>
+        <div id="root"></div>
         <style>
-            /* Painted before the app's own CSS and script arrive, so the launcher splash gives way
-               to the app's own paper at once instead of holding the icon on screen. */
+            /* Painted before the app's own CSS and script arrive: the launcher splash gives way to
+               the app's own paper at once. There is no name screen in between any more, and the
+               colour here is the paper, so the handover never shows a black frame. */
             html { background: #fbf6ea; }
             html[data-theme='dark'] { background: #171310; }
-            .boot {
-                position: fixed;
-                inset: 0;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                background: #fbf6ea;
-            }
-            html[data-theme='dark'] .boot { background: #171310; }
-            .boot-name {
-                margin: 0;
-                font-family: 'SF Arabic', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, sans-serif;
-                font-size: 26px;
-                font-weight: 700;
-                color: #0f5b46;
-            }
-            html[data-theme='dark'] .boot-name { color: #7fbcab; }
         </style>
         <script>
             (function () {

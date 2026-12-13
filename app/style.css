@@ -72,7 +72,7 @@ body { background: var(--ds-page); }
     box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.28);
     overflow: hidden;
 }
-.sh-sheet::backdrop { background: rgba(8, 20, 16, 0.45); backdrop-filter: blur(2px); }
+.sh-sheet::backdrop { background: rgba(8, 20, 16, 0.55); }
 .sh-in { display: flex; flex-direction: column; max-height: 82vh; padding: 8px 0 calc(10px + env(safe-area-inset-bottom, 0px)); }
 .sh-grip { width: 42px; height: 4px; border-radius: 999px; background: var(--ds-hairline); margin: 4px auto 8px; }
 .sh-search {
@@ -886,10 +886,9 @@ body { background: var(--ds-page); }
 /* The turn itself is driven from the page and from the wrapper: both pages slide their own full
    width, so nothing shrinks and the two texts are never laid on top of each other. Only transforms
    move, so the text is never laid out again mid-drag. */
-.ms-turn-live,
-.ms-turn-under {
+.ms-turn.is-dragging .ms-turn-live,
+.ms-turn.is-dragging .ms-turn-under {
     will-change: transform;
-    backface-visibility: hidden;
 }
 /* A soft shade over the page that has just landed, gone in under half a second. */
 .ms-turn-shade {
@@ -1367,9 +1366,8 @@ body { background: var(--ds-page); }
     grid-template-columns: repeat(5, 1fr);
     gap: 2px;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-    background: color-mix(in srgb, var(--ds-background-1) 96%, transparent);
+    background: color-mix(in srgb, var(--ds-background-1) 99%, transparent);
     border-top: 1px solid var(--ds-hairline);
-    backdrop-filter: blur(8px);
     transition: transform 0.22s ease;
     will-change: transform;
 }
@@ -2802,9 +2800,8 @@ html[dir='ltr'] .np-thumb { transform: translate(-50%, -50%); }
     gap: 2px;
     margin: 0 -4px 10px;
     padding: 6px 4px;
-    background: color-mix(in srgb, var(--ds-background-1) 96%, transparent);
+    background: color-mix(in srgb, var(--ds-background-1) 99%, transparent);
     border-bottom: 1px solid var(--ds-hairline);
-    backdrop-filter: blur(8px);
 }
 
 /* Per-prayer reminders: one row per prayer, each with its own switch and lead time. */
@@ -3318,8 +3315,7 @@ body { overflow-x: clip; }
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    background: rgba(8, 20, 16, 0.45);
-    backdrop-filter: blur(2px);
+    background: rgba(8, 20, 16, 0.55);
 }
 .miss-sheet {
     width: min(560px, 100%);

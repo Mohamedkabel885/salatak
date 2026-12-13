@@ -156,6 +156,26 @@ public class SalatakPlugin extends Plugin {
         call.resolve(status);
     }
 
+    /** The paper behind the page, so the wrapper never shows a black frame while it paints. */
+    @PluginMethod
+    public void setSurface(PluginCall call) {
+        String color = call.getString("color");
+        if (color != null && getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).paintSurface(color);
+        }
+        call.resolve();
+    }
+
+    /** A sheet is up: the wrapper stops measuring touches until it closes. */
+    @PluginMethod
+    public void setModal(PluginCall call) {
+        Boolean open = call.getBoolean("open");
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).setModal(Boolean.TRUE.equals(open));
+        }
+        call.resolve();
+    }
+
     /** Whether the app may bring the adhan screen up over whatever else is open. */
     @PluginMethod
     public void overlayStatus(PluginCall call) {

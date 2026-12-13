@@ -55,6 +55,8 @@ import {
     requestNotificationPermission,
     requestOverlayPermission,
     scheduleNativeAlarms,
+    setNativeModal,
+    setNativeSurface,
 } from './lib/nativeAlarms';
 import { checkForUpdate, installUpdate, updateAvailable } from './lib/updates';
 import { Wird, type WirdCell } from './parts/Wird';
@@ -98,7 +100,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٥٩';
+const APP_VERSION = 'نسخة ١٦٢';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -480,6 +482,9 @@ export function App() {
         const apply = () => {
             const dark = theme === 'dark' || (theme === 'auto' && media.matches);
             document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+            // The window behind the WebView takes the same paper, so a frame it has not painted
+            // yet is the app's own colour and never a black flash.
+            setNativeSurface(dark ? '#171310' : '#fbf6ea');
         };
         apply();
         if (theme === 'auto' && typeof media.addEventListener === 'function') {
@@ -488,6 +493,16 @@ export function App() {
         }
         return undefined;
     }, [theme]);
+
+    // Any sheet that opens takes the wrapper's gestures away with it: the native side measures
+    // touches itself and would keep turning pages and opening the panel behind the sheet.
+    useEffect(() => {
+        const read = () => setNativeModal(Boolean(document.querySelector('dialog[open]')));
+        const observer = new MutationObserver(read);
+        observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+        read();
+        return () => observer.disconnect();
+    }, []);
 
     const audioRef = useRef<AudioContext | null>(null);
 

@@ -1,5 +1,8 @@
 package com.salatak.app;
 
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +21,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SalatakPlugin.class);
         super.onCreate(savedInstanceState);
         takeOverLongPress();
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        paintSurface(night ? "#171310" : "#fbf6ea");
     }
 
     // The WebView's own long press used to run before the page did: on his phone a two second
@@ -55,6 +61,9 @@ public class MainActivity extends BridgeActivity {
     // the gesture: the WebView takes a drag for a scroll and starts its own long press at about half
     // a second, and either one takes the touch stream away from the page before it can finish.
     private final Handler holdHandler = new Handler(Looper.getMainLooper());
+    // A sheet is open: the page's own dialog stops the page, but the touches measured here would
+    // still turn pages and open the panel behind it, so nothing is measured while it is up.
+    private boolean modalOpen;
     private static final long HOLD_MS = 1000;
     private static final float HOLD_SLIP_DP = 28f;
     private static final float TURN_SLIP_DP = 8f;
@@ -118,6 +127,10 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        if (modalOpen) {
+            // The sheet in front owns the screen: nothing behind it turns or opens.
+            return super.dispatchTouchEvent(event);
+        }
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             downX = event.getX();
@@ -192,6 +205,31 @@ public class MainActivity extends BridgeActivity {
             }
         }
         return super.dispatchTouchEvent(event);
+    }
+
+    /** The colour behind the page, so a frame the page has not painted is paper and not black. */
+    void paintSurface(String color) {
+        int parsed;
+        try {
+            parsed = Color.parseColor(color);
+        } catch (Exception error) {
+            return;
+        }
+        getWindow().setBackgroundDrawable(new ColorDrawable(parsed));
+        WebView web = getBridge() != null ? getBridge().getWebView() : null;
+        if (web != null) {
+            web.setBackgroundColor(parsed);
+        }
+    }
+
+    void setModal(boolean open) {
+        modalOpen = open;
+        if (open) {
+            // A sheet opening cancels whatever press was in flight.
+            holdHandler.removeCallbacks(holdFire);
+            holdArmed = false;
+            dragging = false;
+        }
     }
 
     // The back press belongs to the app first. The web side answers with one step back: the sheet

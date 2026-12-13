@@ -137,3 +137,21 @@ export function onVolumeKey(handler: () => void): () => void {
     }
     return () => undefined;
 }
+
+// The colour behind the page, inside the phone wrapper. A frame the WebView has not painted yet
+// shows this instead of the black window it would otherwise show, and it follows the app's theme.
+export function setNativeSurface(color: string): void {
+    const api = plugin() as (SalatakPlugin & { setSurface?: (options: { color: string }) => Promise<void> }) | null;
+    if (!api || typeof api.setSurface !== 'function') return;
+    void api.setSurface({ color }).catch(() => undefined);
+}
+
+/**
+ * Tells the wrapper that a sheet is open. The page's own dialog stops the page underneath, but the
+ * wrapper measures touches itself and would still turn pages and open the panel behind it.
+ */
+export function setNativeModal(open: boolean): void {
+    const api = plugin() as (SalatakPlugin & { setModal?: (options: { open: boolean }) => Promise<void> }) | null;
+    if (!api || typeof api.setModal !== 'function') return;
+    void api.setModal({ open }).catch(() => undefined);
+}

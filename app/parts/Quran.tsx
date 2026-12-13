@@ -326,6 +326,7 @@ export function QuranReader({
     const lastTurn = useRef(0);
     const [under, setUnder] = useState<{ page: number; dir: 1 | -1 } | null>(null);
     const [settling, setSettling] = useState(false);
+    const [dragging, setDragging] = useState(false);
     const turnTimer = useRef<number | null>(null);
     const settleTimer = useRef<number | null>(null);
     const turnRef = useRef<HTMLDivElement>(null);
@@ -396,6 +397,7 @@ export function QuranReader({
         const width = turnRef.current?.clientWidth || window.innerWidth || 360;
         dragTurn.current = { dir, page: target, width, p: 0, live: true, x: 0, y: 0, at: Date.now() };
         setUnder({ page: target, dir });
+        setDragging(true);
         paintTurn(0, dir);
         // The page it is coming in from only exists after this render, so it is painted again on
         // the next frame, at whatever progress the finger has reached by then.
@@ -434,14 +436,24 @@ export function QuranReader({
         }
         turnTimer.current = window.setTimeout(() => {
             turnTimer.current = null;
-            clearPaint();
-            if (commit) {
-                // The page number changes here and not before: until the turn finishes he is still
-                // on the page he was reading.
-                onPage(d.page);
-                settleAfter();
+            setDragging(false);
+            if (!commit) {
+                clearPaint();
+                setUnder(null);
+                return;
             }
-            setUnder(null);
+            // The page number changes here and not before: until the turn finishes he is still on
+            // the page he was reading. The page that has just landed is left painted underneath
+            // until the fresh one has had two frames to draw itself, so there is never a frame of
+            // nothing between them.
+            onPage(d.page);
+            window.requestAnimationFrame(() => {
+                window.requestAnimationFrame(() => {
+                    clearPaint();
+                    setUnder(null);
+                    settleAfter();
+                });
+            });
         }, 270);
     };
 
@@ -682,7 +694,7 @@ export function QuranReader({
                     <div className="ms-scroll">
                     <div
                         ref={turnRef}
-                        className={`ms-turn${settling ? ' is-settling' : ''}`}
+                        className={`ms-turn${dragging ? ' is-dragging' : ''}${settling ? ' is-settling' : ''}`}
                         data-dir={under ? (under.dir > 0 ? 'next' : 'prev') : undefined}
                     >
                         {under ? (
