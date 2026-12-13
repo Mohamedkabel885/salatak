@@ -121,6 +121,8 @@ function MushafLines({
     linesRef,
     tapAyah,
     startHold,
+    moveHold,
+    endHold,
     clearHold,
     probe,
 }: {
@@ -130,7 +132,9 @@ function MushafLines({
     size: number;
     linesRef?: React.Ref<HTMLDivElement>;
     tapAyah: (surah: number, ayah: number) => void;
-    startHold: (surah: number, ayah: number) => void;
+    startHold: (surah: number, ayah: number, event?: React.PointerEvent) => void;
+    moveHold: (event: React.PointerEvent) => void;
+    endHold: () => void;
     clearHold: () => void;
     probe?: boolean;
 }) {
@@ -185,10 +189,10 @@ function MushafLines({
                                             className={`ms-end${endOn ? ' is-active' : ''}`}
                                             aria-label={`${s.tafsirLabel} ${arabicNumber(token.n)}`}
                                             onClick={() => tapAyah(token.surah, token.n)}
-                                            onPointerDown={() => startHold(token.surah, token.n)}
-                                            onPointerUp={clearHold}
-                                            onPointerLeave={clearHold}
-                                            onPointerCancel={clearHold}
+                                            onPointerDown={(event) => startHold(token.surah, token.n, event)}
+                                            onPointerMove={moveHold}
+                                            onPointerUp={endHold}
+                                            onPointerCancel={moveHold}
                                             onContextMenu={(event) => event.preventDefault()}
                                         >
                                             <AyahMark n={token.n} />
@@ -208,10 +212,10 @@ function MushafLines({
                                         className={`ms-w${on ? ' is-active' : ''}`}
                                         data-ayah={`${token.surah}:${token.ayah}`}
                                         onClick={() => tapAyah(token.surah, token.ayah)}
-                                        onPointerDown={() => startHold(token.surah, token.ayah)}
-                                        onPointerUp={clearHold}
-                                        onPointerLeave={clearHold}
-                                        onPointerCancel={clearHold}
+                                        onPointerDown={(event) => startHold(token.surah, token.ayah, event)}
+                                        onPointerMove={moveHold}
+                                        onPointerUp={endHold}
+                                        onPointerCancel={moveHold}
                                         onContextMenu={(event) => event.preventDefault()}
                                     >
                                         {token.text}
@@ -237,6 +241,12 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
     // ayah-by-ayah list. A phone fires its click when the finger lifts, after the hold already
     // opened the sheet, so the press that opened it has to swallow that click.
     const holdRef = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
+    // A finger never stays perfectly still for two seconds. The press keeps its word while it drifts
+    // a few pixels and only becomes a scroll when it travels; without that the phone cancelled the
+    // hold the moment the finger left the little box of the word, which is why nothing ever opened
+    // on the device while it opened every time in a browser driven by script.
+    const holdAt = useRef<{ x: number; y: number; id: number } | null>(null);
+    const HOLD_SLIP = 16;
 
     const clearHold = () => {
         if (holdRef.current.timer !== null) {
@@ -245,13 +255,34 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
         }
     };
 
+    const moveHold = (event: React.PointerEvent) => {
+        const at = holdAt.current;
+        if (!at || at.id !== event.pointerId) return;
+        const dx = event.clientX - at.x;
+        const dy = event.clientY - at.y;
+        if (dx * dx + dy * dy > HOLD_SLIP * HOLD_SLIP) clearHold();
+    };
+
+    const endHold = () => {
+        clearHold();
+        holdAt.current = null;
+    };
+
     useEffect(() => clearHold, []);
 
     // Two seconds, which is what he asked for: long enough that it never happens by accident while
     // reading, and it still leaves a normal tap well clear of it.
-    const startHold = (surah: number, ayah: number) => {
+    const startHold = (surah: number, ayah: number, event?: React.PointerEvent) => {
         clearHold();
         holdRef.current.fired = false;
+        if (event) {
+            holdAt.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+            try {
+                (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+            } catch {
+                // a browser that will not capture still gets the timer
+            }
+        }
         holdRef.current.timer = window.setTimeout(() => {
             holdRef.current.timer = null;
             holdRef.current.fired = true;
@@ -366,6 +397,8 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
                 linesRef={boxRef}
                 tapAyah={tapAyah}
                 startHold={startHold}
+                moveHold={moveHold}
+                endHold={endHold}
                 clearHold={clearHold}
             />
             <div className="ms-foot">
@@ -381,6 +414,8 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
                         probe
                         tapAyah={() => undefined}
                         startHold={() => undefined}
+                        moveHold={() => undefined}
+                        endHold={() => undefined}
                         clearHold={() => undefined}
                     />
                 </div>

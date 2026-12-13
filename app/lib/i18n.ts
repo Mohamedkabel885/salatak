@@ -313,6 +313,8 @@ export type Strings = {
     preAdhanHint: string;
     preAdhanMute: string;
     noticeHide: string;
+    exactOff: string;
+    adhanFailedState: string;
     dlNeedsApp: string;
     recChoose: string;
     recFailed: string;
@@ -725,6 +727,8 @@ export const STRINGS: Record<Lang, Strings> = {
         preAdhanHint: 'قبل الأذان · بيشتغل والتطبيق مفتوح',
         preAdhanMute: 'إسكات',
         noticeHide: 'إخفاء',
+        exactOff: 'المنبهات الدقيقة مقفولة على الموبايل، فالأذان ممكن يتأخر.',
+        adhanFailedState: 'الأذان مش قادر يشتغل. جرّب تفتح التطبيق مرة، ولو فضل كده قوللي.',
         dlNeedsApp: 'التنزيل بيشتغل لما تفتح التطبيق لوحده',
         recChoose: 'اختار التسجيل',
         recFailed: 'التسجيل مش راضي يشتغل دلوقتي',
@@ -1150,6 +1154,8 @@ export const STRINGS: Record<Lang, Strings> = {
         preAdhanHint: 'Before the adhan · works while the app is open',
         preAdhanMute: 'Silence',
         noticeHide: 'Hide',
+        exactOff: 'Exact alarms are off on this phone, so the adhan may arrive late.',
+        adhanFailedState: 'The adhan could not play. Open the app once; if it keeps happening, tell me.',
         dlNeedsApp: 'Downloads work when the app is opened directly',
         recChoose: 'Choose the recording',
         recFailed: 'The recording will not play right now',

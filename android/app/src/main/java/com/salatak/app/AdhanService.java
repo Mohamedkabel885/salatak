@@ -75,7 +75,39 @@ public class AdhanService extends Service {
         return START_STICKY;
     }
 
+    /** A relative path is a file inside the APK, which needs no network and cannot 404. */
+    private String resolve(String source) {
+        if (source == null || source.isEmpty()) {
+            return null;
+        }
+        if (source.startsWith("http://") || source.startsWith("https://") || source.startsWith("file://")) {
+            return source;
+        }
+        return "file:///android_asset/public/" + source.replaceFirst("^/+", "");
+    }
+
+    private void reportFailure(String why) {
+        AlarmStore.noteError(this, why);
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager != null) {
+            Notification failed = new NotificationCompat.Builder(this, CHANNEL)
+                    .setContentTitle("الأذان")
+                    .setContentText("الأذان مش قادر يشتغل")
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setOngoing(true)
+                    .build();
+            manager.notify(NOTIFICATION_ID, failed);
+        }
+    }
+
     private void play(String url) {
+        final String source = resolve(url);
+        if (source == null) {
+            reportFailure("no adhan file");
+            return;
+        }
         try {
             if (player != null) {
                 player.release();
@@ -86,12 +118,17 @@ public class AdhanService extends Service {
                             .setUsage(AudioAttributes.USAGE_ALARM)
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build());
-            player.setDataSource(url);
+            player.setDataSource(source);
             player.setOnPreparedListener(MediaPlayer::start);
             player.setOnCompletionListener(mp -> stopEverything());
+            player.setOnErrorListener((mp, what, extra) -> {
+                reportFailure("player error " + what);
+                return true;
+            });
             player.prepareAsync();
-        } catch (Exception ignored) {
-            // a phone that cannot reach the file still gets the notification
+        } catch (Exception error) {
+            // The notification stays, and the reason is written down where the app can show it.
+            reportFailure(String.valueOf(error.getMessage()));
         }
     }
 

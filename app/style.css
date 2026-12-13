@@ -1026,7 +1026,13 @@ body { background: var(--ds-page); }
 .ms-w { cursor: pointer; border-radius: 3px; }
 /* A hold on a word plays the ayah, so the browser must not start a text selection
    or its own long-press menu on top of it. */
-.ms-w, .ms-end { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ms-w, .ms-end, .ms-lines, .ms-line {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    touch-action: pan-y;
+}
 /* A selected ayah is one band behind the line, the spaces between the words included, the way
    a highlighted line of print reads. The shadow does the bleeding: padding would have pushed the
    line taller. Both the fill and the shadow are the same opaque colour, so overlapping shadows

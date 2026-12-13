@@ -91,7 +91,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٥٢';
+const APP_VERSION = 'نسخة ١٥٣';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -194,7 +194,13 @@ export function App() {
     const [logSheetOpen, setLogSheetOpen] = useState(false);
     // The phone wrapper's own permissions: the battery exemption that keeps a background alarm
     // alive, and notifications. Both are asked once, on the first launch inside the app.
-    const [powerState, setPowerState] = useState<{ ignoring: boolean; notifications: boolean } | null>(null);
+    const [powerState, setPowerState] = useState<{
+        ignoring: boolean;
+        notifications: boolean;
+        exact?: boolean;
+        scheduled?: number;
+        adhanError?: string;
+    } | null>(null);
     const [powerAsked, setPowerAsked] = useStored('power.asked.v1', false);
     const [powerSheet, setPowerSheet] = useState(false);
     // In-app updates: the site publishes version.json, the phone compares it with what is
@@ -211,6 +217,10 @@ export function App() {
     const [adhanVol, setAdhanVol] = useStored('adhan.vol.v1', 0.8);
     const [alertMode, setAlertMode] = useStored('alert.mode.v1', 'adhan' as 'adhan' | 'tone');
     const [iqama, setIqama, iqamaSaved] = useStored('iqama.v1', { on: false, min: 15 });
+    // The iqama countdown carries the same two actions as the preparation: silence it for the day
+    // (which also keeps its sound from landing) or take it off the page only.
+    const [mutedIqama, setMutedIqama] = useState<string | null>(null);
+    const [hiddenIqama, setHiddenIqama] = useState<string | null>(null);
     // Ten was the old default; fifteen is what he settled on. Only that untouched default moves,
     // a number he chose himself stays as it is.
     const iqamaMoved = useRef(false);
@@ -673,22 +683,24 @@ export function App() {
         PRAYER_KEYS.forEach((key) => {
             const at = schedule.instants[key] + iqama.min * 60000;
             const id = `i-${todayKey}-${key}`;
+            if (mutedIqama === `${todayKey}-${key}`) return;
             if (now >= at && now < at + 120000 && !firedIqama.current.has(id)) {
                 firedIqama.current.add(id);
                 playIqama(key);
             }
         });
-    }, [now, schedule, todayKey, iqama]);
+    }, [now, schedule, todayKey, iqama, mutedIqama]);
 
     const iqamaLeft = useMemo(() => {
         if (!iqama.on || !iqama.min) return null;
         for (const key of PRAYER_KEYS) {
             const at = schedule.instants[key];
             const end = at + iqama.min * 60000;
-            if (now >= at && now < end) return { key, end, left: end - now };
+            const tag = `${todayKey}-${key}`;
+            if (now >= at && now < end && mutedIqama !== tag && hiddenIqama !== tag) return { key, end, left: end - now };
         }
         return null;
-    }, [iqama, schedule, now]);
+    }, [iqama, schedule, now, todayKey, mutedIqama, hiddenIqama]);
 
     // The pre-adhan reminder, `min` minutes early, once per prayer per day, inside the same
     // two-minute window the iqama uses. It is seen, never heard: nothing at all is played before
@@ -2075,6 +2087,12 @@ export function App() {
                     </FileButton>
                 </div>
             ) : null}
+            {powerState && powerState.exact === false ? (
+                <p className="sal-warn">{t.exactOff}</p>
+            ) : null}
+            {powerState && powerState.adhanError ? (
+                <p className="sal-warn">{t.adhanFailedState}</p>
+            ) : null}
             <div className="sal-per-row">
                 <span className="sal-per-name">{t.adhanOn}</span>
                 <FileButton compact variant="secondary" selected={adhanOn} onClick={() => setAdhanOn(!adhanOn)}>
@@ -2374,7 +2392,7 @@ export function App() {
     const settingsAboutPage = settingsSubPage(<>
             {checkUpdateRow}
             <p className="sal-note">{t.adhanCredit}</p>
-            <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 152'}</p>
+            <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 153'}</p>
         </>,
     );
 
@@ -2502,6 +2520,14 @@ export function App() {
                             {lang === 'ar' ? arabicNumber(formatCountdown(iqamaLeft.left)) : formatCountdown(iqamaLeft.left)}
                         </bdi>
                     </p>
+                    {noticeActions(
+                        () => {
+                            const el = iqamaRef.current;
+                            if (el) el.pause();
+                            setMutedIqama(`${todayKey}-${iqamaLeft.key}`);
+                        },
+                        () => setHiddenIqama(`${todayKey}-${iqamaLeft.key}`),
+                    )}
                 </Callout>
             ) : null}
 

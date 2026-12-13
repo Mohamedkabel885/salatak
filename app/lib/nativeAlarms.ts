@@ -10,7 +10,7 @@ type SalatakPlugin = {
     schedule: (options: { alarms: NativeAlarm[] }) => Promise<void>;
     cancel: () => Promise<void>;
     canScheduleExact: () => Promise<{ allowed: boolean }>;
-    status: () => Promise<{ ignoring: boolean; notifications: boolean }>;
+    status: () => Promise<{ ignoring: boolean; notifications: boolean; exact?: boolean; scheduled?: number; adhanError?: string }>;
     requestIgnoreBattery: () => Promise<void>;
     requestNotifications: () => Promise<void>;
     holdVolume: () => Promise<void>;
@@ -18,7 +18,14 @@ type SalatakPlugin = {
     addListener?: (event: string, callback: () => void) => Promise<{ remove: () => void }> | void;
 };
 
-export type NativePower = { ignoring: boolean; notifications: boolean };
+export type NativePower = {
+    ignoring: boolean;
+    notifications: boolean;
+    /** False when the phone refused an exact alarm and the adhan will be late. */
+    exact?: boolean;
+    scheduled?: number;
+    adhanError?: string;
+};
 
 function plugin(): SalatakPlugin | null {
     const cap = (window as unknown as { Capacitor?: { Plugins?: Record<string, SalatakPlugin> } }).Capacitor;
@@ -28,8 +35,10 @@ function plugin(): SalatakPlugin | null {
 
 export function adhanFileFor(muezzinId: string): string {
     const file = MUEZZINS.find((item) => item.id === muezzinId)?.file ?? MUEZZINS[0]?.file ?? '';
-    // The service reads a URL, so the app-relative path becomes an absolute one.
-    return file ? `${window.location.origin}${file.replace(/^\.\//, '')}` : '';
+    // The path stays relative on purpose: the file ships inside the APK and the service reads it
+    // from there. An absolute URL here would point at the page's own scheme (https://localhost),
+    // which the phone's media player cannot open, and the adhan would arrive silent.
+    return file.replace(/^\.\//, '');
 }
 
 /** Hands the next alarms to Android. A no-op in the browser, and never throws. */

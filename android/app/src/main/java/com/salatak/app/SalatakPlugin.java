@@ -30,6 +30,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -84,38 +85,25 @@ public class SalatakPlugin extends Plugin {
     @PluginMethod
     public void schedule(PluginCall call) {
         Context context = getContext();
-        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (manager == null) {
-            call.reject("no alarm service");
-            return;
-        }
-        cancelAll(context, manager);
         JSArray alarms = call.getArray("alarms");
+        JSONArray list = new JSONArray();
         if (alarms != null) {
-            for (int i = 0; i < alarms.length() && i < MAX_ALARMS; i++) {
+            for (int i = 0; i < alarms.length() && i < AlarmStore.MAX_ALARMS; i += 1) {
                 JSONObject item = alarms.optJSONObject(i);
-                if (item == null) {
-                    continue;
+                if (item != null && item.optLong("at", 0L) > 0L) {
+                    list.put(item);
                 }
-                long at = item.optLong("at", 0L);
-                if (at <= 0L) {
-                    continue;
-                }
-                String label = item.optString("label", "");
-                String adhan = item.optString("adhan", "");
-                Intent intent = new Intent(context, AlarmReceiver.class);
-                intent.setAction(AlarmReceiver.ACTION_ALARM);
-                intent.putExtra("label", label);
-                intent.putExtra("adhan", adhan);
-                int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-                PendingIntent pending = PendingIntent.getBroadcast(context, BASE_REQUEST + i, intent, flags);
-                Intent show = new Intent(context, MainActivity.class);
-                PendingIntent showIntent = PendingIntent.getActivity(context, BASE_REQUEST + i, show, flags);
-                AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(at, showIntent);
-                manager.setAlarmClock(info, pending);
             }
         }
-        call.resolve();
+        // Kept on the phone as well as handed to AlarmManager, so a restart can set them again
+        // without the app being opened.
+        AlarmStore.save(context, list);
+        boolean exact = AlarmStore.apply(context, list);
+        AlarmStore.noteError(context, "");
+        JSObject result = new JSObject();
+        result.put("exact", exact);
+        result.put("scheduled", list.length());
+        call.resolve(result);
     }
 
     @PluginMethod
@@ -157,7 +145,13 @@ public class SalatakPlugin extends Plugin {
             notifications = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                     == PackageManager.PERMISSION_GRANTED;
         }
-        call.resolve(new com.getcapacitor.JSObject().put("ignoring", ignoring).put("notifications", notifications));
+        JSObject status = new JSObject();
+        status.put("ignoring", ignoring);
+        status.put("notifications", notifications);
+        status.put("exact", AlarmStore.exactAllowed(getContext()));
+        status.put("scheduled", AlarmStore.count(getContext()));
+        status.put("adhanError", AlarmStore.lastError(getContext()));
+        call.resolve(status);
     }
 
     /** Opens the system screen that grants the battery exemption, straight on this app's row. */
