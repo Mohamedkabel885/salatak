@@ -25,6 +25,7 @@ import { EGYPT } from './lib/geo-eg';
 import { WORLD } from './lib/geo-world';
 import { findPath, label, nearestCity, type Selection } from './lib/geo';
 import { appBack, noteRoute, registerBack } from './lib/backStack';
+import { holdVolumeKeys, onVolumeKey, releaseVolumeKeys } from './lib/nativeAlarms';
 import { detectLocation } from './lib/locate';
 import {
     PRAYER_KEYS,
@@ -90,7 +91,10 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٥٠';
+const APP_VERSION = 'نسخة ١٥٢';
+
+/** Where the About row has got to with the update it is running in place. */
+type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
 
 function quranCardIcon(kind: string) {
     if (kind === 'listen') {
@@ -197,6 +201,7 @@ export function App() {
     // installed. Only inside the APK; in a browser every call here returns nothing.
     const [update, setUpdate] = useState<{ versionCode: number; versionName: string; apk: string } | null>(null);
     const [updateSheet, setUpdateSheet] = useState(false);
+    const [aboutUpdate, setAboutUpdate] = useState<AboutUpdate | null>(null);
     const [updateSeen, setUpdateSeen] = useStored('update.seen.v1', {} as Record<string, string>);
     const [updatePct, setUpdatePct] = useState<number | null>(null);
     const [updateChecked, setUpdateChecked] = useState(false);
@@ -691,6 +696,8 @@ export function App() {
     // exists while the app is open, which is what its hint says.
     const firedPreAdhan = useRef<Set<string>>(new Set());
     const [mutedPre, setMutedPre] = useState<string | null>(null);
+    // Hidden takes the notice off the page without silencing it; silenced stops it for the day.
+    const [hiddenPre, setHiddenPre] = useState<string | null>(null);
 
     const askNotify = () => {
         try {
@@ -719,6 +726,9 @@ export function App() {
         }
     };
 
+    // On the mushaf the notice carries two actions, «إخفاء» and «إسكات»; everywhere else «إسكات»
+    // alone. The same shape is used by the adhan notice itself.
+    const inMushaf = path === '/quran/read';
     useEffect(() => {
         if (!preAdhan.on || !preAdhan.min) return;
         PRAYER_KEYS.forEach((key) => {
@@ -739,10 +749,24 @@ export function App() {
             if (preAdhan.per && preAdhan.per[key] === false) continue;
             const at = schedule.instants[key] - preAdhan.min * 60000;
             const end = schedule.instants[key];
-            if (now >= at && now < end && mutedPre !== `${todayKey}-${key}`) return { key, end, left: end - now };
+            const tag = `${todayKey}-${key}`;
+            if (now >= at && now < end && mutedPre !== tag && hiddenPre !== tag) return { key, end, left: end - now };
         }
         return null;
-    }, [preAdhan, schedule, now, todayKey, mutedPre]);
+    }, [preAdhan, schedule, now, todayKey, mutedPre, hiddenPre]);
+
+    const noticeActions = (silence: () => void, hide: () => void) => (
+        <div className="sal-callout-actions">
+            {inMushaf ? (
+                <FileButton compact variant="secondary" onClick={hide}>
+                    {t.noticeHide}
+                </FileButton>
+            ) : null}
+            <FileButton compact variant="secondary" onClick={silence}>
+                {t.preAdhanMute}
+            </FileButton>
+        </div>
+    );
 
     const next = useMemo(() => {
         for (const key of PRAYER_KEYS) {
@@ -1063,6 +1087,9 @@ export function App() {
         } catch {
             // a stream that is not seekable yet
         }
+        // While the sound is playing the volume keys belong to it: either one stops it, the same
+        // as the adhan the alarm plays with the app closed.
+        holdVolumeKeys();
         const started = el.play();
         if (started && typeof started.catch === 'function') {
             started.then(() => setAdhanBlocked(false)).catch(() => setAdhanBlocked(true));
@@ -1082,7 +1109,20 @@ export function App() {
         const el = adhanRef.current;
         if (el) el.pause();
         setAdhanPlaying(false);
+        releaseVolumeKeys();
     };
+
+    // A volume key press while the page is playing the adhan stops it, the same as the alarm does.
+    useEffect(
+        () =>
+            onVolumeKey(() => {
+                const el = adhanRef.current;
+                if (el) el.pause();
+                setAdhanPlaying(false);
+                releaseVolumeKeys();
+            }),
+        [],
+    );
 
     const askLocation = () => {
         if (!navigator.geolocation) {
@@ -2276,31 +2316,65 @@ export function App() {
         </>,
     );
 
+    // The row runs the whole update where it sits: the check, the download with its percentage,
+    // the installer and any error all show in this row, and no sheet opens. The sheet at launch is
+    // left exactly as it was.
+    const updateStageWord = (stage: AboutUpdate['stage']) => {
+        if (stage === 'checking') return t.updateChecking;
+        if (stage === 'downloading') return t.updateDownloading;
+        if (stage === 'installing') return t.updateInstalling;
+        if (stage === 'allow') return t.updateAllow;
+        if (stage === 'done') return t.updateLatest;
+        return t.updateFailed;
+    };
+    const runAboutUpdate = () => {
+        setAboutUpdate({ stage: 'checking', pct: null });
+        void checkForUpdate().then(async (found) => {
+            if (!found) {
+                setAboutUpdate({ stage: 'done', pct: null });
+                return;
+            }
+            setUpdate(found.info);
+            setAboutUpdate({ stage: 'downloading', pct: 0 });
+            const result = await installUpdate(found.info.apk, (fraction) => setAboutUpdate({ stage: 'downloading', pct: fraction }));
+            if (result.started) setAboutUpdate({ stage: 'installing', pct: null });
+            else if (result.needsPermission) setAboutUpdate({ stage: 'allow', pct: null });
+            else setAboutUpdate({ stage: 'failed', pct: null });
+        });
+    };
+    const aboutBusy = aboutUpdate !== null && (aboutUpdate.stage === 'checking' || aboutUpdate.stage === 'downloading');
     const checkUpdateRow = updateAvailable() ? (
-        <div className="sal-per-row">
+        <div className="sal-per-row sal-per-row-update">
             <span className="sal-per-name">{t.updateRow}</span>
-            <FileButton
-                compact
-                variant="secondary"
-                onClick={() => {
-                    setUpdateChecked(true);
-                    void checkForUpdate().then((found) => {
-                        if (found) {
-                            setUpdate(found.info);
-                            setUpdateSheet(true);
-                        }
-                    });
-                }}
-            >
-                {update ? t.updateNow : updateChecked ? t.updateLatest : t.updateRow}
-            </FileButton>
+            {aboutUpdate === null || !aboutBusy ? (
+                <span className="sal-upd">
+                    {aboutUpdate && aboutUpdate.stage !== 'done' ? (
+                        <span className="sal-upd-line">{updateStageWord(aboutUpdate.stage)}</span>
+                    ) : null}
+                    <FileButton compact variant="secondary" onClick={runAboutUpdate}>
+                        {aboutUpdate && aboutUpdate.stage === 'done' ? t.updateLatest : t.updateNow}
+                    </FileButton>
+                </span>
+            ) : (
+                <span className="sal-upd" aria-live="polite">
+                    <span className="sal-upd-line">
+                        {updateStageWord(aboutUpdate.stage)}
+                        {aboutUpdate.pct !== null
+                            ? ` ${lang === 'ar' ? arabicNumber(Math.round(aboutUpdate.pct * 100)) : Math.round(aboutUpdate.pct * 100)}%`
+                            : ''}
+                    </span>
+                    <span className="sal-upd-bar">
+                        <i style={{ width: `${Math.round((aboutUpdate.pct ?? 0) * 100)}%` }} />
+                    </span>
+                </span>
+            )}
         </div>
     ) : null;
 
     const settingsAboutPage = settingsSubPage(<>
             {checkUpdateRow}
             <p className="sal-note">{t.adhanCredit}</p>
-            <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 150'}</p>
+            <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 152'}</p>
         </>,
     );
 
@@ -2413,15 +2487,10 @@ export function App() {
                         </bdi>{' '}
                         {t.preAdhanFor}
                     </p>
-                    <div className="sal-callout-actions">
-                        <FileButton
-                            compact
-                            variant="secondary"
-                            onClick={() => setMutedPre(`${todayKey}-${preAdhanLeft.key}`)}
-                        >
-                            {t.preAdhanMute}
-                        </FileButton>
-                    </div>
+                    {noticeActions(
+                        () => setMutedPre(`${todayKey}-${preAdhanLeft.key}`),
+                        () => setHiddenPre(`${todayKey}-${preAdhanLeft.key}`),
+                    )}
                 </Callout>
             ) : null}
 
@@ -2455,9 +2524,13 @@ export function App() {
                             <span className="sal-note">{muezzinOf(muezzinId)[lang === 'ar' ? 'ar' : 'en']}</span>
                         </div>
                     ) : null}
-                    <FileButton compact variant="ghost" onClick={() => setAlert(null)}>
-                        {t.dismiss}
-                    </FileButton>
+                    {noticeActions(
+                        () => {
+                            stopAdhan();
+                            setAlert(null);
+                        },
+                        () => setAlert(null),
+                    )}
                 </Callout>
             ) : null}
 
@@ -2469,9 +2542,18 @@ export function App() {
                 ref={adhanRef}
                 src={muezzinOf(muezzinId).file}
                 preload="none"
-                onPlay={() => setAdhanPlaying(true)}
-                onEnded={() => setAdhanPlaying(false)}
-                onPause={() => setAdhanPlaying(false)}
+                onPlay={() => {
+                    holdVolumeKeys();
+                    setAdhanPlaying(true);
+                }}
+                onEnded={() => {
+                    setAdhanPlaying(false);
+                    releaseVolumeKeys();
+                }}
+                onPause={() => {
+                    setAdhanPlaying(false);
+                    releaseVolumeKeys();
+                }}
             />
 
             {sheetOpen ? khatmaSheetPage : detailOpen && khatmaDetailPage ? khatmaDetailPage : <Routes>

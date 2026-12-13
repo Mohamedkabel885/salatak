@@ -13,6 +13,9 @@ type SalatakPlugin = {
     status: () => Promise<{ ignoring: boolean; notifications: boolean }>;
     requestIgnoreBattery: () => Promise<void>;
     requestNotifications: () => Promise<void>;
+    holdVolume: () => Promise<void>;
+    releaseVolume: () => Promise<void>;
+    addListener?: (event: string, callback: () => void) => Promise<{ remove: () => void }> | void;
 };
 
 export type NativePower = { ignoring: boolean; notifications: boolean };
@@ -72,4 +75,32 @@ export function requestNotificationPermission(): void {
     const api = plugin();
     if (!api) return;
     void api.requestNotifications().catch(() => undefined);
+}
+
+// The volume keys stop the adhan. The alarm plays in the Android service, which holds the keys
+// itself; the sound the app plays in the page needs the same keys, so the page takes them while
+// it is playing and gives them back when it stops.
+export function holdVolumeKeys(): void {
+    const api = plugin();
+    if (!api) return;
+    void api.holdVolume().catch(() => undefined);
+}
+
+export function releaseVolumeKeys(): void {
+    const api = plugin();
+    if (!api) return;
+    void api.releaseVolume().catch(() => undefined);
+}
+
+/** Fires when a volume key is pressed while the app is playing the adhan. Returns an unsubscribe. */
+export function onVolumeKey(handler: () => void): () => void {
+    const api = plugin();
+    if (!api || !api.addListener) return () => undefined;
+    const started = api.addListener('volumeKey', handler);
+    if (started && typeof started.then === 'function') {
+        started.then((handle) => {
+            if (handle && typeof handle.remove === 'function') handle.remove();
+        }).catch(() => undefined);
+    }
+    return () => undefined;
 }

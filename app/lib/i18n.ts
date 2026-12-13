@@ -186,6 +186,10 @@ export type Strings = {
     updateRow: string;
     updateLatest: string;
     updateChecking: string;
+    updateDownloading: string;
+    updateInstalling: string;
+    updateAllow: string;
+    updateFailed: string;
     homeLog: string;
     homeLogNote: string;
     homeSettings: string;
@@ -308,6 +312,7 @@ export type Strings = {
     preAdhanFor: string;
     preAdhanHint: string;
     preAdhanMute: string;
+    noticeHide: string;
     dlNeedsApp: string;
     recChoose: string;
     recFailed: string;
@@ -631,6 +636,10 @@ export const STRINGS: Record<Lang, Strings> = {
         updatePermission: 'أول مرة أندرويد هيطلب تسمح بالتثبيت من صلاتك.',
         updateRow: 'تحديث التطبيق',
         updateLatest: 'أحدث نسخة',
+        updateDownloading: 'بيتحمّل',
+        updateInstalling: 'بيتثبّت',
+        updateAllow: 'اسمح بالتثبيت من صلاتك وارجع',
+        updateFailed: 'التحديث مش راضي ينزل، جرّب تاني',
         updateChecking: 'بيدوّر…',
         homeLog: 'صلاتي',
         homeLogNote: 'علّم على صلواتك',
@@ -715,6 +724,7 @@ export const STRINGS: Record<Lang, Strings> = {
         preAdhanFor: 'للأذان',
         preAdhanHint: 'قبل الأذان · بيشتغل والتطبيق مفتوح',
         preAdhanMute: 'إسكات',
+        noticeHide: 'إخفاء',
         dlNeedsApp: 'التنزيل بيشتغل لما تفتح التطبيق لوحده',
         recChoose: 'اختار التسجيل',
         recFailed: 'التسجيل مش راضي يشتغل دلوقتي',
@@ -1051,6 +1061,10 @@ export const STRINGS: Record<Lang, Strings> = {
         updatePermission: 'The first time, Android asks you to allow installs from صلاتك.',
         updateRow: 'Update the app',
         updateLatest: 'Up to date',
+        updateDownloading: 'Downloading',
+        updateInstalling: 'Installing',
+        updateAllow: 'Allow installs from صلاتك, then come back',
+        updateFailed: 'The update would not download. Try again.',
         updateChecking: 'Checking…',
         homeLog: 'My prayers',
         homeLogNote: 'Mark what you prayed',
@@ -1135,6 +1149,7 @@ export const STRINGS: Record<Lang, Strings> = {
         preAdhanFor: 'to the adhan',
         preAdhanHint: 'Before the adhan · works while the app is open',
         preAdhanMute: 'Silence',
+        noticeHide: 'Hide',
         dlNeedsApp: 'Downloads work when the app is opened directly',
         recChoose: 'Choose the recording',
         recFailed: 'The recording will not play right now',

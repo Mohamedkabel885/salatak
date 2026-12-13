@@ -7,6 +7,9 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.VolumeProvider;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import androidx.core.content.FileProvider;
 import android.net.Uri;
 import android.os.Build;
@@ -21,6 +24,7 @@ import android.provider.Settings;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -35,9 +39,47 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "Salatak")
 public class SalatakPlugin extends Plugin {
 
-    public static final String ACTION_MARKED = "com.salatak.app.MARKED";
     private static final int BASE_REQUEST = 1100;
     private static final int MAX_ALARMS = 24;
+
+    private MediaSession holdSession;
+
+    /**
+     * While the adhan plays inside the app (not the alarm), the volume keys still have to stop it.
+     * The page calls this when it starts the sound and releases it when the sound ends.
+     */
+    @PluginMethod
+    public void holdVolume(PluginCall call) {
+        if (holdSession == null) {
+            holdSession = new MediaSession(getContext(), "SalatakInApp");
+            holdSession.setActive(true);
+            holdSession.setPlaybackState(new PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                    .build());
+            holdSession.setPlaybackToRemote(new VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 100) {
+                @Override
+                public void onAdjustVolume(int direction) {
+                    notifyListeners("volumeKey", new JSObject());
+                }
+
+                @Override
+                public void onSetVolumeTo(int volume) {
+                    notifyListeners("volumeKey", new JSObject());
+                }
+            });
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void releaseVolume(PluginCall call) {
+        if (holdSession != null) {
+            holdSession.setActive(false);
+            holdSession.release();
+            holdSession = null;
+        }
+        call.resolve();
+    }
 
     @PluginMethod
     public void schedule(PluginCall call) {

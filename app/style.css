@@ -3459,3 +3459,33 @@ body { overflow-x: clip; }
 .cnt-preset-chip bdi { font-size: 12px; color: var(--ds-ink-3); font-variant-numeric: tabular-nums; }
 .cnt-preset-chip.is-on { background: var(--sal-green); border-color: var(--sal-green); color: #fff; }
 .cnt-preset-chip.is-on bdi { color: rgba(255, 255, 255, 0.82); }
+
+/* The update running inside its own row on the About screen: the word, the percentage and a thin
+   bar, all in the space the button was in. */
+.sal-per-row-update { align-items: center; }
+.sal-upd {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+}
+.sal-upd-line {
+    font-size: 13px;
+    color: var(--ds-ink-2);
+    font-variant-numeric: tabular-nums;
+}
+.sal-upd-bar {
+    display: block;
+    width: 104px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ds-teal) 18%, transparent);
+    overflow: hidden;
+}
+.sal-upd-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--ds-teal);
+    transition: width 0.2s linear;
+}

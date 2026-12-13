@@ -211,6 +211,7 @@ export function QuranReader({
     marks,
     onToggleMark,
     onHold,
+    onClearHold,
     holdBar,
     onLeave,
 }: ReaderProps) {
@@ -462,6 +463,9 @@ export function QuranReader({
         const target = event.target as HTMLElement | null;
         if (!target) return;
         if (target.closest('dialog')) return;
+        // The ayah handles its own tap: it puts the selection away there, and the click that
+        // follows a long press belongs to the panel that press opened.
+        if (target.closest('.ms-w, .ms-end')) return;
         setPicked(null);
         setTap(null);
     };
@@ -532,7 +536,7 @@ export function QuranReader({
                                 page={page}
                                 active={activeMark}
                                 onAyah={openAyah}
-                                onHold={onHold}
+                                onHold={openAyah}
                                 onClear={clearMark}
                                 onIndex={() => setSheet(true)}
                             />

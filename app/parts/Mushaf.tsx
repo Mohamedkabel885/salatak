@@ -247,7 +247,8 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
 
     useEffect(() => clearHold, []);
 
-    // Half a second is the usual hold, and it leaves a normal tap well clear of it.
+    // Two seconds, which is what he asked for: long enough that it never happens by accident while
+    // reading, and it still leaves a normal tap well clear of it.
     const startHold = (surah: number, ayah: number) => {
         clearHold();
         holdRef.current.fired = false;
@@ -255,7 +256,7 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
             holdRef.current.timer = null;
             holdRef.current.fired = true;
             (onHold ?? onAyah)(surah, ayah);
-        }, 500);
+        }, 2000);
     };
 
     const tapAyah = () => {

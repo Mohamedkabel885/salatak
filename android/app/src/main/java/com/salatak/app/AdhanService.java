@@ -8,6 +8,9 @@ import android.app.Service;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.media.VolumeProvider;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
 
@@ -23,6 +26,37 @@ public class AdhanService extends Service {
     private static final int NOTIFICATION_ID = 7101;
 
     private MediaPlayer player;
+    // While the adhan plays this session holds the phone's volume keys, so pressing either of them
+    // stops the sound instead of turning the volume up or down. It works with the app closed,
+    // because the sound lives here in the service and not in the page.
+    private MediaSession session;
+
+    private void holdVolumeKeys() {
+        if (session != null) return;
+        session = new MediaSession(this, "SalatakAdhan");
+        session.setActive(true);
+        session.setPlaybackState(new PlaybackState.Builder()
+                .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                .build());
+        session.setPlaybackToRemote(new VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 100) {
+            @Override
+            public void onAdjustVolume(int direction) {
+                stopEverything();
+            }
+
+            @Override
+            public void onSetVolumeTo(int volume) {
+                stopEverything();
+            }
+        });
+    }
+
+    private void releaseVolumeKeys() {
+        if (session == null) return;
+        session.setActive(false);
+        session.release();
+        session = null;
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -35,6 +69,7 @@ public class AdhanService extends Service {
         String adhan = intent != null ? intent.getStringExtra("adhan") : null;
         startForeground(NOTIFICATION_ID, buildNotification(label));
         if (adhan != null && !adhan.isEmpty()) {
+            holdVolumeKeys();
             play(adhan);
         }
         return START_STICKY;
@@ -73,11 +108,6 @@ public class AdhanService extends Service {
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent openIntent = PendingIntent.getActivity(
                 this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Intent done = new Intent(this, ActionReceiver.class);
-        done.setAction(ActionReceiver.ACTION_DONE);
-        done.putExtra("label", label);
-        PendingIntent doneIntent = PendingIntent.getBroadcast(
-                this, 1, done, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Intent stop = new Intent(this, ActionReceiver.class);
         stop.setAction(ActionReceiver.ACTION_STOP);
         PendingIntent stopIntent = PendingIntent.getBroadcast(
@@ -90,12 +120,12 @@ public class AdhanService extends Service {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setOngoing(true)
                 .setContentIntent(openIntent)
-                .addAction(0, "صليت", doneIntent)
                 .addAction(0, "إيقاف", stopIntent)
                 .build();
     }
 
     private void stopEverything() {
+        releaseVolumeKeys();
         if (player != null) {
             try {
                 player.stop();

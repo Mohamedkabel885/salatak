@@ -6,7 +6,7 @@ const VERSION_URL = 'https://mohamedkabel885.github.io/salatak/version.json';
 
 export type UpdateInfo = { versionCode: number; versionName: string; apk: string };
 
-type InstallResult = { started?: boolean; needsPermission?: boolean };
+type InstallResult = { started?: boolean; needsPermission?: boolean; failed?: boolean };
 
 type SalatakUpdatePlugin = {
     getVersionCode: () => Promise<{ versionCode: number; versionName: string }>;
@@ -61,13 +61,18 @@ export async function checkForUpdate(): Promise<{ info: UpdateInfo; installed: n
 }
 
 /** Starts the download and the installer, reporting 0..1 while it runs. */
-export function installUpdate(url: string, onProgress?: (fraction: number) => void): void {
+export async function installUpdate(url: string, onProgress?: (fraction: number) => void): Promise<InstallResult> {
     const api = plugin();
-    if (!api) return;
+    if (!api) return { failed: true };
     if (api.addListener && onProgress) {
         void api.addListener('updateProgress', (data) => {
             if (data && data.total > 0) onProgress(Math.min(1, data.received / data.total));
         });
     }
-    void api.downloadAndInstall({ url }).catch(() => undefined);
+    try {
+        const result = await api.downloadAndInstall({ url });
+        return result ?? {};
+    } catch {
+        return { failed: true };
+    }
 }
