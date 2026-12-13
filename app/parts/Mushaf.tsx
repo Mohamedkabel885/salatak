@@ -271,8 +271,9 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
 
     useEffect(() => clearHold, []);
 
-    // One second, which is what he asked for: long enough that it never happens by accident while
-    // reading, and it still leaves a normal tap well clear of it.
+    // Six tenths of a second, which is what he asked for. It is one constant on purpose: the
+    // wrapper keeps the same number in MainActivity.HOLD_MS, and the two change together.
+    const HOLD_MS = 600;
     const startHold = (surah: number, ayah: number, event?: React.PointerEvent) => {
         clearHold();
         holdRef.current.fired = false;
@@ -294,7 +295,7 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
             holdRef.current.timer = null;
             holdRef.current.fired = true;
             (onHold ?? onAyah)(surah, ayah);
-        }, 1000);
+        }, HOLD_MS);
     };
 
     const tapAyah = () => {
@@ -628,7 +629,7 @@ export function TafsirPanel({ s, surah, ayah, tafsir, busy, onClose, onListen, l
                         <AyahMark n={ayah} />
                     </p>
                     <div className="tf-card">
-                        <p className="tf-card-title">{s.tafsirSource}</p>
+                        <p className="tf-source">{`${s.tafsirSourceLabel}: ${s.tafsirSource}`}</p>
                         <p className="tf-card-body">{text ?? (busy ? s.tafsirLoading : s.tafsirFailed)}</p>
                     </div>
                 </div>

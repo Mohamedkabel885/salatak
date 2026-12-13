@@ -218,6 +218,9 @@ export type Strings = {
     tafsirLoading: string;
     tafsirFailed: string;
     tafsirSource: string;
+    tafsirSourceLabel: string;
+    lastReadLabel: string;
+    savedLabel: string;
     prevSurah: string;
     nextSurah: string;
     surahList: string;
@@ -672,6 +675,9 @@ export const STRINGS: Record<Lang, Strings> = {
         tafsirLoading: 'بنجيب التفسير...',
         tafsirFailed: 'التفسير مش متحمّل دلوقتي.',
         tafsirSource: 'التفسير الميسر',
+        tafsirSourceLabel: 'المصدر',
+        lastReadLabel: 'آخر قراءة',
+        savedLabel: 'المحفوظات',
         prevSurah: 'السورة اللي قبل',
         nextSurah: 'السورة اللي بعد',
         surahList: 'قائمة السور',
@@ -1100,6 +1106,9 @@ export const STRINGS: Record<Lang, Strings> = {
         tafsirLoading: 'Loading the tafsir...',
         tafsirFailed: 'The tafsir is not loaded right now.',
         tafsirSource: 'Tafsir al-Muyassar',
+        tafsirSourceLabel: 'Source',
+        lastReadLabel: 'Last read',
+        savedLabel: 'Saved',
         prevSurah: 'Previous surah',
         nextSurah: 'Next surah',
         surahList: 'Surah list',

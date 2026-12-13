@@ -49,6 +49,18 @@ async function copyToClipboard(text: string): Promise<boolean> {
 
 // The ayah as a picture he can send: drawn on a canvas so nothing leaves the phone, and shown
 // as a real image so a long press can save it even when the download is blocked in a frame.
+type WrapperShare = { shareImage: (options: { base64: string; name: string; text: string }) => Promise<void> };
+
+function wrapperShare(): WrapperShare | null {
+    const api = (window as unknown as { Capacitor?: { Plugins?: { Salatak?: Partial<WrapperShare> } } })
+        .Capacitor?.Plugins?.Salatak;
+    return api && typeof api.shareImage === 'function' ? (api as WrapperShare) : null;
+}
+
+function nativeShareReady(): boolean {
+    return wrapperShare() !== null;
+}
+
 export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
     const ref = useRef<HTMLDialogElement>(null);
     const [snapshot, setSnapshot] = useState<{ surah: number; ayah: number } | null>(null);
@@ -194,7 +206,7 @@ export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
                 const blob = await (await fetch(src)).blob();
                 const file = new File([blob], fileName, { type: 'image/png' });
                 const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
-                const ok = Boolean(nav.canShare && nav.canShare({ files: [file] }));
+                const ok = nativeShareReady() || Boolean(nav.canShare && nav.canShare({ files: [file] }));
                 made = URL.createObjectURL(blob);
                 if (live) {
                     setCanShare(ok);
@@ -241,6 +253,29 @@ export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
         return () => window.clearTimeout(timer);
     }, [showText]);
 
+    // Inside the phone wrapper the share goes through Android itself: the page's own share cannot
+    // hand a file to the other apps on the device, and the wrapper can. Anything else falls back to
+    // the browser's share, and then to the download.
+    const nativeShare = async (): Promise<boolean> => {
+        const api = wrapperShare();
+        if (!api || !src) return false;
+        try {
+            const blob = await (await fetch(src)).blob();
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result ?? ''));
+                reader.onerror = () => reject(new Error('read'));
+                reader.readAsDataURL(blob);
+            });
+            const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+            if (!base64) return false;
+            await api.shareImage({ base64, name: fileName, text: ayahText });
+            return true;
+        } catch {
+            return false;
+        }
+    };
+
     const shareFile = async (): Promise<boolean> => {
         try {
             const blob = await (await fetch(src)).blob();
@@ -268,13 +303,11 @@ export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
             link.click();
             link.remove();
         };
-        if (typeof navigator.share === 'function') {
-            void shareFile().then((shared) => {
-                if (!shared) download();
-            });
-            return;
-        }
-        download();
+        void (async () => {
+            if (await nativeShare()) return;
+            if (typeof navigator.share === 'function' && (await shareFile())) return;
+            download();
+        })();
     };
 
     return (

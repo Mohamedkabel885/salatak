@@ -20,6 +20,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import android.provider.Settings;
+import android.util.Base64;
 
 import androidx.core.content.ContextCompat;
 
@@ -154,6 +155,48 @@ public class SalatakPlugin extends Plugin {
         status.put("overlay", Settings.canDrawOverlays(getContext()));
         status.put("holdTrace", AlarmStore.trace(getContext()));
         call.resolve(status);
+    }
+
+    /**
+     * The phone's own share sheet for the ayah picture: any app on the device can take it. The page
+     * cannot do this itself, because the WebView has no way to hand a file to another app.
+     */
+    @PluginMethod
+    public void shareImage(PluginCall call) {
+        String base64 = call.getString("base64");
+        String name = call.getString("name");
+        String text = call.getString("text");
+        if (base64 == null || base64.isEmpty()) {
+            call.reject("no image");
+            return;
+        }
+        try {
+            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+            File dir = new File(getContext().getCacheDir(), "share");
+            if (!dir.exists() && !dir.mkdirs()) {
+                call.reject("no cache dir");
+                return;
+            }
+            File out = new File(dir, name == null || name.isEmpty() ? "ayah.png" : name);
+            FileOutputStream stream = new FileOutputStream(out);
+            stream.write(bytes);
+            stream.close();
+            Uri uri = FileProvider.getUriForFile(
+                    getContext(), getContext().getPackageName() + ".fileprovider", out);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("image/png");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            if (text != null && !text.isEmpty()) {
+                send.putExtra(Intent.EXTRA_TEXT, text);
+            }
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(send, "شارك الآية");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject(String.valueOf(error.getMessage()));
+        }
     }
 
     /** The paper behind the page, so the wrapper never shows a black frame while it paints. */

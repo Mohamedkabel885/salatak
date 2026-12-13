@@ -50,7 +50,9 @@ public class MainActivity extends BridgeActivity {
                 // activity at all. The rest of the second is waited out here.
                 holdHandler.removeCallbacks(holdFire);
                 holdArmed = true;
-                holdHandler.postDelayed(holdFire, 400);
+                // The long press has already waited its own timeout; only the rest of the half
+                // second is waited here.
+                holdHandler.postDelayed(holdFire, Math.max(0, HOLD_MS - 500));
                 return true;
             }
         });
@@ -64,7 +66,9 @@ public class MainActivity extends BridgeActivity {
     // A sheet is open: the page's own dialog stops the page, but the touches measured here would
     // still turn pages and open the panel behind it, so nothing is measured while it is up.
     private boolean modalOpen;
-    private static final long HOLD_MS = 1000;
+    // Six tenths of a second, the same number as HOLD_MS in parts/Mushaf.tsx. The two change
+    // together.
+    private static final long HOLD_MS = 600;
     private static final float HOLD_SLIP_DP = 28f;
     private static final float TURN_SLIP_DP = 8f;
 

@@ -195,6 +195,7 @@ type ReaderProps = {
     onClearHold?: () => void;
     /** The bar that appears under the page after a long press. */
     holdBar?: React.ReactNode;
+    lastRead?: { s: number; a: number } | null;
 };
 
 export function QuranReader({
@@ -213,6 +214,7 @@ export function QuranReader({
     onHold,
     onClearHold,
     holdBar,
+    lastRead,
     onLeave,
 }: ReaderProps) {
     const [selected, setSelected] = useState<{ surah: number; ayah: number } | null>(null);
@@ -230,6 +232,11 @@ export function QuranReader({
     useEffect(() => {
         setPicked(null);
     }, [page]);
+    // A new sheikh never inherits the sound of the last one.
+    useEffect(() => {
+        stopAyah();
+    }, [ayahReciter]);
+
     const pressTimer = useRef<number | null>(null);
     // The bar under the page can land past the fold on a long page, so it is brought into view
     // the moment it appears: a hold that seems to do nothing is worse than no bar at all.
@@ -477,7 +484,7 @@ export function QuranReader({
         clearPress();
         pressTimer.current = window.setTimeout(() => {
             pressTimer.current = null;
-            setTap({ surah: surahNumber, ayah: ayahNumber });
+            setTap({ surah: surahNumber, from: ayahNumber, to: ayahNumber });
         }, 450);
     };
 
@@ -688,6 +695,27 @@ export function QuranReader({
 
             </div>
 
+            <div className="qur-jump">
+                <button
+                    type="button"
+                    className="qur-jump-btn"
+                    onClick={() => {
+                        if (!lastRead) return;
+                        onPage(pageOfAyah(lastRead.s, lastRead.a));
+                    }}
+                    disabled={!lastRead}
+                >
+                    <span className="qur-jump-label">{s.lastReadLabel}</span>
+                    <span className="qur-jump-pos">
+                        {lastRead ? `${SURAHS[lastRead.s - 1].name} ${arabicNumber(lastRead.a)}` : '—'}
+                    </span>
+                </button>
+                <button type="button" className="qur-jump-btn" onClick={() => setMarksOpen(true)}>
+                    <span className="qur-jump-label">{s.savedLabel}</span>
+                    <span className="qur-jump-pos">{arabicNumber(marks.length)}</span>
+                </button>
+            </div>
+
             <div className="qur-body" ref={bodyRef}>
             {mode === 'page' ? (
                 <>
@@ -849,6 +877,9 @@ export function QuranReader({
                 value={ayahReciter}
                 onClose={() => setPickReciter(false)}
                 onPick={(id) => {
+                    // The sheikh who was reading stops first: the new voice is the one he asked for,
+                    // and two reciters never run over each other.
+                    stopAyah();
                     setAyahReciter(id);
                     setPickReciter(false);
                     if (tap) void playAyah(id, tap.surah, tap.from);
@@ -863,7 +894,7 @@ export function QuranReader({
                 onOpenMark={(surahNumber, ayahNumber) => {
                     onPage(pageOfAyah(surahNumber, ayahNumber));
                     setMarksOpen(false);
-                    setTap({ surah: surahNumber, ayah: ayahNumber });
+                    setTap({ surah: surahNumber, from: ayahNumber, to: ayahNumber });
                 }}
                 onRemove={onToggleMark}
             />
