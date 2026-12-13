@@ -2,7 +2,9 @@ package com.salatak.app;
 
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.app.Activity;
 import android.graphics.drawable.ColorDrawable;
+import android.view.Window;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,10 +22,21 @@ public class MainActivity extends BridgeActivity {
         // closed, and the notification actions. Everything else is the same web build.
         registerPlugin(SalatakPlugin.class);
         super.onCreate(savedInstanceState);
-        takeOverLongPress();
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        paintSurface(night ? "#171310" : "#fbf6ea");
+        AlarmStore.noteTrace(this, "الإقلاع: بدأ");
+        try {
+            takeOverLongPress();
+        } catch (Throwable error) {
+            AlarmStore.noteTrace(this, "الإقلاع: الضغط " + error.getClass().getSimpleName());
+        }
+        try {
+            boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+            paintSurface(night ? "#171310" : "#fbf6ea");
+            AlarmStore.noteTrace(this, "الإقلاع: تم");
+        } catch (Throwable error) {
+            // A colour is never worth the app failing to open.
+            AlarmStore.noteTrace(this, "الإقلاع: السطح " + error.getClass().getSimpleName());
+        }
     }
 
     // The WebView's own long press used to run before the page did: on his phone a two second
@@ -212,21 +225,33 @@ public class MainActivity extends BridgeActivity {
     }
 
     /** The colour behind the page, so a frame the page has not painted is paper and not black. */
-    void paintSurface(String color) {
-        int parsed;
-        try {
-            parsed = Color.parseColor(color);
-        } catch (Exception error) {
-            return;
-        }
-        getWindow().setBackgroundDrawable(new ColorDrawable(parsed));
-        WebView web = getBridge() != null ? getBridge().getWebView() : null;
-        if (web != null) {
-            web.setBackgroundColor(parsed);
-        }
+    void paintSurface(final String color) {
+        final Activity self = this;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    int parsed = Color.parseColor(color);
+                    Window window = getWindow();
+                    if (window != null) {
+                        window.setBackgroundDrawable(new ColorDrawable(parsed));
+                    }
+                    WebView web = getBridge() != null ? getBridge().getWebView() : null;
+                    if (web != null) {
+                        web.setBackgroundColor(parsed);
+                    }
+                } catch (Throwable error) {
+                    // The colour is a nicety; it must never be the reason the app goes down.
+                    AlarmStore.noteTrace(self, "السطح: " + error.getClass().getSimpleName());
+                }
+            }
+        });
     }
 
     void setModal(boolean open) {
+        if (modalOpen == open) {
+            return;
+        }
         modalOpen = open;
         if (open) {
             // A sheet opening cancels whatever press was in flight.

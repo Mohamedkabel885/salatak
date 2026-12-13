@@ -202,9 +202,13 @@ public class SalatakPlugin extends Plugin {
     /** The paper behind the page, so the wrapper never shows a black frame while it paints. */
     @PluginMethod
     public void setSurface(PluginCall call) {
-        String color = call.getString("color");
-        if (color != null && getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).paintSurface(color);
+        try {
+            String color = call.getString("color");
+            if (color != null && getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).paintSurface(color);
+            }
+        } catch (Throwable error) {
+            // Never let a colour take the app down while it is opening.
         }
         call.resolve();
     }
@@ -212,9 +216,13 @@ public class SalatakPlugin extends Plugin {
     /** A sheet is up: the wrapper stops measuring touches until it closes. */
     @PluginMethod
     public void setModal(PluginCall call) {
-        Boolean open = call.getBoolean("open");
-        if (getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).setModal(Boolean.TRUE.equals(open));
+        try {
+            Boolean open = call.getBoolean("open");
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).setModal(Boolean.TRUE.equals(open));
+            }
+        } catch (Throwable error) {
+            // Same here: a sheet being open is not worth a crash.
         }
         call.resolve();
     }
