@@ -3,11 +3,12 @@ import { Caption, FileButton, NavLink } from '@instinct/files';
 import { SURAHS } from '../data/quran';
 import { AYAHS, PAGE_INFO, TOTAL_PAGES, firstPageOfSurah, pageOfAyah } from '../lib/quran';
 import type { Lang, Strings } from '../lib/i18n';
-import { MushafPage, PageNav, TafsirPanel, arabicNumber } from './Mushaf';
+import { MushafPage, PageNav, PagePrewarm, TafsirPanel, arabicNumber } from './Mushaf';
 import { SurahSheet } from './SurahSheet';
 import { AyahSheet, MarksSheet } from './AyahSheet';
 import { ReciterSheet } from './ReciterSheet';
 import { useStored } from '../lib/store';
+import { registerBack } from '../lib/backStack';
 import { playAyah, reciterOf, stopAyah, useAyahPlayback } from '../lib/ayahPlayer';
 
 // Ayah mode is a plain list, so its type is one comfortable size. The printed page fits
@@ -117,8 +118,6 @@ export function SurahList({ s, lang, page, onOpen, onOpenAyah }: ListProps) {
                     aria-label={s.searchQuran}
                 />
             </label>
-            <p className="sal-hint qur-search-hint">{s.searchHint}</p>
-
             {hits.length ? (
                 <div className="qur-hits">
                     <p className="qur-hits-title">
@@ -264,6 +263,9 @@ export function QuranReader({
     useEffect(() => {
         if (!immersive) return undefined;
         const root = document.documentElement;
+        // The reading page paints its own paper behind everything while it is open, so the window
+        // colour never shows through it, not even between two pages.
+        root.dataset.reader = 'page';
         let entered = false;
         let leaving = false;
         try {
@@ -285,6 +287,7 @@ export function QuranReader({
         document.addEventListener('fullscreenchange', onChange);
         return () => {
             leaving = true;
+            delete root.dataset.reader;
             document.removeEventListener('fullscreenchange', onChange);
             try {
                 if (document.fullscreenElement) {
@@ -297,6 +300,20 @@ export function QuranReader({
         };
     }, [immersive, onLeave]);
 
+    // The back press leaves the reading page before it leaves anything else: it is the way out of
+    // the full page, not a way out of the app.
+    const leftRef = useRef(false);
+    useEffect(() => {
+        if (!immersive) return undefined;
+        leftRef.current = false;
+        return registerBack(() => {
+            if (leftRef.current) return false;
+            leftRef.current = true;
+            onLeave?.();
+            return true;
+        });
+    }, [immersive, onLeave]);
+
     // Turning the page is a sideways swipe on the page itself, the way a paper mushaf turns.
     // While the page is zoomed in the same drag scrolls it instead, so the two never fight.
     // Turning the page is a sideways swipe on the page itself, the way a paper mushaf turns.
@@ -304,6 +321,27 @@ export function QuranReader({
     // browser derives from them stop arriving the moment it takes the drag for a scroll.
     const swipe = useRef<{ x: number; y: number } | null>(null);
     const lastTurn = useRef(0);
+    // The page he is leaving stays painted under the one coming in for the length of the turn, so
+    // the two are connected and nothing empty ever shows between them.
+    const [ghost, setGhost] = useState<{ page: number; dir: 1 | -1 } | null>(null);
+    const [pageWidth, setPageWidth] = useState(0);
+    const ghostTimer = useRef<number | null>(null);
+    const turnTo = (n: number) => {
+        if (n < 1 || n > TOTAL_PAGES || n === page) return;
+        setGhost({ page, dir: n > page ? 1 : -1 });
+        onPage(n);
+        if (ghostTimer.current !== null) window.clearTimeout(ghostTimer.current);
+        ghostTimer.current = window.setTimeout(() => {
+            ghostTimer.current = null;
+            setGhost(null);
+        }, 320);
+    };
+    useEffect(
+        () => () => {
+            if (ghostTimer.current !== null) window.clearTimeout(ghostTimer.current);
+        },
+        [],
+    );
     const tryTurn = (dx: number, dy: number) => {
         // A page turn is a mostly sideways drag; anything that leans vertical is a scroll.
         if (Math.abs(dx) < 70 || Math.abs(dy) > 40) return;
@@ -315,10 +353,10 @@ export function QuranReader({
         // brings the next page in, and dragging it to the left goes back.
         if (dx > 0 && page < TOTAL_PAGES) {
             lastTurn.current = now;
-            onPage(page + 1);
+            turnTo(page + 1);
         } else if (dx < 0 && page > 1) {
             lastTurn.current = now;
-            onPage(page - 1);
+            turnTo(page - 1);
         }
     };
     const surfaceDown = (event: React.PointerEvent) => {
@@ -445,20 +483,41 @@ export function QuranReader({
             {mode === 'page' ? (
                 <>
                     <div className="ms-scroll">
-                        <MushafPage
-                            s={s}
-                            lang={lang}
-                            page={page}
-                            active={tap ?? picked ?? (selected ? { surah: selected.surah, from: selected.ayah, to: selected.ayah } : null)}
-                            onAyah={openAyah}
-                            onHold={onHold}
-                            onIndex={() => setSheet(true)}
-                        />
+                    <div className={`ms-turn${ghost ? ' is-turning' : ''}`} data-dir={ghost ? (ghost.dir > 0 ? 'next' : 'prev') : undefined}>
+                        <div className="ms-turn-live" key={page}>
+                            <MushafPage
+                                s={s}
+                                lang={lang}
+                                page={page}
+                                active={tap ?? picked ?? (selected ? { surah: selected.surah, from: selected.ayah, to: selected.ayah } : null)}
+                                onAyah={openAyah}
+                                onHold={onHold}
+                                onIndex={() => setSheet(true)}
+                                onWidth={setPageWidth}
+                            />
+                        </div>
+                        {ghost ? (
+                            <div className="ms-turn-ghost" key={`g${ghost.page}`} aria-hidden="true">
+                                <MushafPage
+                                    s={s}
+                                    lang={lang}
+                                    page={ghost.page}
+                                    active={null}
+                                    onAyah={() => undefined}
+                                />
+                            </div>
+                        ) : null}
                     </div>
+                    </div>
+                    {pageWidth > 0 ? (
+                        <div className="ms-prewarm" aria-hidden="true">
+                            {page < TOTAL_PAGES ? <PagePrewarm s={s} page={page + 1} width={pageWidth} /> : null}
+                            {page > 1 ? <PagePrewarm s={s} page={page - 1} width={pageWidth} /> : null}
+                        </div>
+                    ) : null}
                     <div className="ayb-wrap" ref={barRef}>
                         {holdBar}
                     </div>
-                    {immersive ? null : <p className="sal-hint ms-tap-hint">{s.tapAyahHint}</p>}
                     {null}
                 </>
             ) : (

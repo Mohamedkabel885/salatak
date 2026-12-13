@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- The colour behind the page. Without it the window is black and shows through while a
+             screen is laid out. -->
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
     </style>
 
 

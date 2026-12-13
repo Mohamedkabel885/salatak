@@ -478,7 +478,6 @@ export function KhatmaSheet({ s, lang, defaultName, today, plan, remind, onCreat
                     {remindOn ? s.on : s.off}
                 </button>
             </div>
-            <p className="sal-note">{s.remindShort}</p>
 
             <button type="button" className="file-button kh-create" data-variant="primary" onClick={create}>
                 {s.khatmaCreateBtn}

@@ -55,7 +55,6 @@ export function Tracker({ s, lang, prayers, doneCount, onToggle, days, ready }: 
                     </div>
                 ))}
             </div>
-            <p className="sal-note">{s.trackNote}</p>
         </div>
     );
 }
@@ -104,7 +103,6 @@ export function FastTracker({ s, lang, fasted, days, count, onToggle, ready }: F
                     </div>
                 ))}
             </div>
-            <p className="sal-note">{s.fastNote}</p>
         </div>
     );
 }

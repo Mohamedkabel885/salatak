@@ -324,6 +324,9 @@ body { background: var(--ds-page); }
 .sal-hero-mid { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
 .sal-hero-foot { margin: 0; font-size: 13px; color: var(--ds-ink-2); }
 .sal-times-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+/* The list keeps the same 20px the screen title keeps, so the times sit inside the screen with
+   even margins instead of running into the edge. */
+.sal-times-wrap { padding-inline: 20px; }
 .sal-callout-line { margin: 0 0 10px; font-size: 14px; }
 
 /* ── place picker ────────────────────────────────────────── */
@@ -839,14 +842,71 @@ body { background: var(--ds-page); }
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
 }
+
+/* The two pages of a turn. The one he is leaving stays painted on top and slides away while the
+   new one comes in underneath it, both on the mushaf paper, so there is never an empty frame
+   between them. Dragging to the right brings the next page in, which is the way he asked for it. */
+.ms-turn {
+    position: relative;
+    overflow: hidden;
+    background: var(--ms-paper);
+}
+.ms-turn-live {
+    position: relative;
+    z-index: 1;
+    background: var(--ms-paper);
+}
+.ms-turn-ghost {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: var(--ms-paper);
+}
+.ms-turn.is-turning[data-dir='next'] .ms-turn-live { animation: ms-page-in-next 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.ms-turn.is-turning[data-dir='prev'] .ms-turn-live { animation: ms-page-in-prev 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.ms-turn.is-turning[data-dir='next'] .ms-turn-ghost { animation: ms-page-out-next 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.ms-turn.is-turning[data-dir='prev'] .ms-turn-ghost { animation: ms-page-out-prev 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+@keyframes ms-page-in-next { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes ms-page-in-prev { from { transform: translate3d(100%, 0, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes ms-page-out-next { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(100%, 0, 0); } }
+@keyframes ms-page-out-prev { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-100%, 0, 0); } }
+@media (prefers-reduced-motion: reduce) {
+    .ms-turn.is-turning .ms-turn-live,
+    .ms-turn.is-turning .ms-turn-ghost { animation: none; }
+}
+/* A measuring copy of a page, kept off the screen: the fit reads this instead of resizing the
+   page he is looking at, and the two pages either side are measured before he turns to them. */
+.ms-probe {
+    position: absolute;
+    top: 0;
+    left: -40000px;
+    visibility: hidden;
+    pointer-events: none;
+}
+.ms-prewarm {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
 .ms-zoom-hint { margin-top: 6px; text-align: center; }
-.ms-page {
+:root {
+    /* The paper the mushaf page is printed on: the same tokens everywhere, so the reader, the
+       sheet and the space around a turning page are one colour and never the window's. */
     --ms-paper: #fbf6ea;
-    box-sizing: border-box;
-    min-width: 100%;
     --ms-ink: #221d15;
     --ms-orn: #9a7b45;
     --ms-rule: rgba(154, 123, 69, 0.34);
+}
+:root[data-theme='dark'] {
+    --ms-paper: #171310;
+    --ms-ink: #f0e7d7;
+    --ms-orn: #b99658;
+    --ms-rule: rgba(185, 150, 88, 0.28);
+}
+.ms-page {
+    box-sizing: border-box;
+    min-width: 100%;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -858,10 +918,6 @@ body { background: var(--ds-page); }
     box-shadow: 0 1px 2px rgba(60, 45, 20, 0.08);
 }
 :root[data-theme='dark'] .ms-page {
-    --ms-paper: #171310;
-    --ms-ink: #f0e7d7;
-    --ms-orn: #b99658;
-    --ms-rule: rgba(185, 150, 88, 0.28);
     box-shadow: none;
 }
 .ms-head {
@@ -2168,7 +2224,14 @@ button.sal-hero-more.is-open svg { transform: rotate(90deg); }
 /* The mushaf page reads on its own: nothing of ours on the screen but the way back. The page
    keeps its own printed line breaks and its natural proportions, filling the width, so no
    line is cropped and nothing is stretched. */
-.qur-read.is-immersive { position: relative; gap: 0; padding: 0; }
+.qur-read.is-immersive { position: relative; gap: 0; padding: 0; background: var(--ms-paper); }
+/* Everything the page sits on is the mushaf paper, so a turning page never shows the window
+   colour behind it. */
+.qur-read.is-immersive .qur-body,
+.qur-read.is-immersive .ms-scroll,
+.qur-read.is-immersive .ms-turn { background: var(--ms-paper); }
+html[data-reader='page'],
+html[data-reader='page'] body { background: var(--ms-paper) !important; }
 .qur-read.is-immersive .qur-toolbar,
 .qur-read.is-immersive .qur-listen,
 .qur-read.is-immersive .qur-now { display: none; }

@@ -88,153 +88,59 @@ type PageProps = {
     onHold?: (surah: number, ayah: number) => void;
     /** Opens the surah index from the page itself; the head name is the door to it. */
     onIndex?: () => void;
+    /** The width the page settled at, so the pages either side can be measured before they show. */
+    onWidth?: (width: number) => void;
 };
 
-export function MushafPage({ s, lang, page, active, onAyah, onHold, onIndex }: PageProps) {
-    const boxRef = useRef<HTMLDivElement>(null);
-    const [size, setSize] = useState(19);
-    const [ready, setReady] = useState(false);
-    const [tick, setTick] = useState(0);
-    const info = PAGE_INFO[page - 1];
+// The size each page needs at a given width, worked out once and kept. A page measured before it
+// is shown opens at the size it will keep, instead of growing into it while he is looking at it.
+const fitSizes = new Map<string, number>();
+const fitKey = (page: number, width: number) => `${page}:${Math.round(width)}`;
+let lastFit = 19;
+
+// The page is fitted by measuring a copy of its own lines off to the side at 100px, never by
+// resizing the page he is looking at. Resizing the live page is what emptied the screen between
+// two pages: for a frame the box held type far wider than the phone, and the paper under it had
+// nothing on it.
+function fitWidth(wrap: HTMLElement, width: number): number | null {
+    wrap.style.width = `${width}px`;
+    let widest = 0;
+    wrap.querySelectorAll<HTMLElement>('.ms-line').forEach((el) => {
+        widest = Math.max(widest, el.scrollWidth);
+    });
+    if (!widest) return null;
+    return Math.min(120, Math.max(10, (100 * width) / widest));
+}
+
+/** The printed lines of one page, at whatever size it is given. */
+function MushafLines({
+    s,
+    page,
+    active,
+    size,
+    linesRef,
+    tapAyah,
+    startHold,
+    clearHold,
+    probe,
+}: {
+    s: Strings;
+    page: number;
+    active: { surah: number; from: number; to: number } | null;
+    size: number;
+    linesRef?: React.Ref<HTMLDivElement>;
+    tapAyah: (surah: number, ayah: number) => void;
+    startHold: (surah: number, ayah: number) => void;
+    clearHold: () => void;
+    probe?: boolean;
+}) {
     const lines = useMemo(() => layout(page), [page]);
     // Al-Fatihah and Al-Baqarah's opening page are drawn the way the printed sheet is: every line
-    // runs the full width of the page, edge to edge, so the page reads as a rectangle rather than
-    // a ragged oval. The short last line of those two pages sits centred, where the print ends it.
+    // runs the full width of the page, edge to edge, and the short last line sits centred where
+    // the print ends it.
     const centredLast = page === 1 || page === 2;
-
-    // Holding an ayah opens its options, and a plain tap does nothing at all, the same as the
-    // ayah-by-ayah list. A phone fires its click when the finger lifts, after the hold already
-    // opened the sheet, so the press that opened it has to swallow that click.
-    const holdRef = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
-
-    const clearHold = () => {
-        if (holdRef.current.timer !== null) {
-            window.clearTimeout(holdRef.current.timer);
-            holdRef.current.timer = null;
-        }
-    };
-
-    useEffect(() => clearHold, []);
-
-    // Half a second is the usual hold, and it leaves a normal tap well clear of it.
-    const startHold = (surah: number, ayah: number) => {
-        clearHold();
-        holdRef.current.fired = false;
-        holdRef.current.timer = window.setTimeout(() => {
-            holdRef.current.timer = null;
-            holdRef.current.fired = true;
-            (onHold ?? onAyah)(surah, ayah);
-        }, 500);
-    };
-
-    const tapAyah = (surah: number, ayah: number) => {
-        // The click that follows a hold belongs to that hold, however long he kept his
-        // finger down; the next press resets the flag, so no later tap is ever swallowed.
-        if (holdRef.current.fired) {
-            holdRef.current.fired = false;
-            return;
-        }
-        // A plain tap opens the same options the hold does, so the ayah is never a dead target.
-        onAyah(surah, ayah);
-    };
-
-    useEffect(() => {
-        const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
-        if (!fonts) {
-            setReady(true);
-            return undefined;
-        }
-        let alive = true;
-        fonts.ready.then(() => {
-            if (alive) setReady(true);
-        });
-        return () => {
-            alive = false;
-        };
-    }, []);
-
-    // Refit whenever the page box changes width: rotation to landscape, a resized window,
-    // or the font-size control widening the page.
-    useEffect(() => {
-        const onResize = () => setTick((value) => value + 1);
-        window.addEventListener('resize', onResize);
-        window.addEventListener('orientationchange', onResize);
-        const box = boxRef.current;
-        const Observer = (window as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
-        const observer = Observer && box ? new Observer(onResize) : null;
-        if (observer && box) observer.observe(box);
-        return () => {
-            window.removeEventListener('resize', onResize);
-            window.removeEventListener('orientationchange', onResize);
-            if (observer) observer.disconnect();
-        };
-    }, []);
-
-    // The Uthmanic face can settle a moment after the first paint on a phone, so the fit is run
-    // again once the fonts have had time to arrive. Without it a line can end up wider than the
-    // page, and a line that overflows cannot be spread to the full width.
-    useEffect(() => {
-        const timers = [300, 1200].map((delay) => window.setTimeout(() => setTick((value) => value + 1), delay));
-        return () => timers.forEach((timer) => window.clearTimeout(timer));
-    }, [page]);
-
-    // Fit the page: every line is drawn at a reference size that overflows, its natural width
-    // measured, and the page font set so the longest line just fills the width. That keeps the
-    // printed line breaks intact and guarantees nothing is clipped on a narrow phone.
-    useLayoutEffect(() => {
-        const box = boxRef.current;
-        if (!box) return;
-        const avail = box.clientWidth;
-        if (!avail) return;
-        const previous = box.style.fontSize;
-        box.style.fontSize = '100px';
-        let widest = 0;
-        box.querySelectorAll<HTMLElement>('.ms-line').forEach((el) => {
-            widest = Math.max(widest, el.scrollWidth);
-        });
-        box.style.fontSize = previous;
-        if (!widest) return;
-        // The longest printed line fills the page width and every other line is stretched to
-        // the same width, the way the printed page justifies. The size is driven by the width,
-        // so a rotated phone (landscape) gets larger type instead of stretched word gaps.
-        const next = Math.min(120, Math.max(10, (100 * avail) / widest));
-        setSize(next);
-    }, [page, ready, tick]);
-
-    // The ayah marks keep their own size, so a line can still spill a few pixels past the box
-    // the fit measured. One more pass, measured on the real render, takes that back.
-    useLayoutEffect(() => {
-        const box = boxRef.current;
-        if (!box) return;
-        const over = box.scrollWidth - box.clientWidth;
-        if (over <= 1 || size <= 10) return;
-        const shrunk = Math.max(10, (size * box.clientWidth) / box.scrollWidth - 0.4);
-        if (shrunk < size - 0.1) setSize(shrunk);
-    }, [size, page, ready]);
-
     return (
-        <div className="ms-page">
-            <div className="ms-head">
-                <span className="ms-juz">{juzName(info.juz, lang)}</span>
-                {onIndex ? (
-                    <button type="button" className="ms-surah ms-surah-btn" onClick={onIndex} aria-label={s.surahList}>
-                        {SURAHS[info.surah - 1].name}
-                        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="ms-surah-chev">
-                            <path
-                                d="M6 3.5 10.5 8 6 12.5"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                            />
-                        </svg>
-                    </button>
-                ) : (
-                    <span className="ms-surah">{SURAHS[info.surah - 1].name}</span>
-                )}
-            </div>
-            <div className="ms-lines" ref={boxRef} style={{ fontSize: `${size}px` }}>
+            <div className="ms-lines" ref={linesRef} style={{ fontSize: `${size}px` }}>
                 {lines.map((line, index) => {
                     if (line.kind === 'band') {
                         return (
@@ -316,12 +222,202 @@ export function MushafPage({ s, lang, page, active, onAyah, onHold, onIndex }: P
                     );
                 })}
             </div>
+    );
+}
+
+export function MushafPage({ s, lang, page, active, onAyah, onHold, onIndex, onWidth }: PageProps) {
+    const boxRef = useRef<HTMLDivElement>(null);
+    const probeRef = useRef<HTMLDivElement>(null);
+    const [size, setSize] = useState(lastFit);
+    const [ready, setReady] = useState(false);
+    const [tick, setTick] = useState(0);
+    const info = PAGE_INFO[page - 1];
+
+    // Holding an ayah opens its options, and a plain tap does nothing at all, the same as the
+    // ayah-by-ayah list. A phone fires its click when the finger lifts, after the hold already
+    // opened the sheet, so the press that opened it has to swallow that click.
+    const holdRef = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
+
+    const clearHold = () => {
+        if (holdRef.current.timer !== null) {
+            window.clearTimeout(holdRef.current.timer);
+            holdRef.current.timer = null;
+        }
+    };
+
+    useEffect(() => clearHold, []);
+
+    // Half a second is the usual hold, and it leaves a normal tap well clear of it.
+    const startHold = (surah: number, ayah: number) => {
+        clearHold();
+        holdRef.current.fired = false;
+        holdRef.current.timer = window.setTimeout(() => {
+            holdRef.current.timer = null;
+            holdRef.current.fired = true;
+            (onHold ?? onAyah)(surah, ayah);
+        }, 500);
+    };
+
+    const tapAyah = (surah: number, ayah: number) => {
+        // The click that follows a hold belongs to that hold, however long he kept his
+        // finger down; the next press resets the flag, so no later tap is ever swallowed.
+        if (holdRef.current.fired) {
+            holdRef.current.fired = false;
+            return;
+        }
+        // A plain tap opens the same options the hold does, so the ayah is never a dead target.
+        onAyah(surah, ayah);
+    };
+
+    useEffect(() => {
+        const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+        if (!fonts) {
+            setReady(true);
+            return undefined;
+        }
+        let alive = true;
+        fonts.ready.then(() => {
+            if (alive) setReady(true);
+        });
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    // Refit whenever the page box changes width: rotation to landscape, a resized window,
+    // or the font-size control widening the page.
+    useEffect(() => {
+        const onResize = () => setTick((value) => value + 1);
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', onResize);
+        const box = boxRef.current;
+        const Observer = (window as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+        const observer = Observer && box ? new Observer(onResize) : null;
+        if (observer && box) observer.observe(box);
+        return () => {
+            window.removeEventListener('resize', onResize);
+            window.removeEventListener('orientationchange', onResize);
+            if (observer) observer.disconnect();
+        };
+    }, []);
+
+    // The Uthmanic face can settle a moment after the first paint on a phone, so the fit is run
+    // again once the fonts have had time to arrive. Without it a line can end up wider than the
+    // page, and a line that overflows cannot be spread to the full width.
+    useEffect(() => {
+        const timers = [300, 1200].map((delay) => window.setTimeout(() => setTick((value) => value + 1), delay));
+        return () => timers.forEach((timer) => window.clearTimeout(timer));
+    }, [page]);
+
+    // Fit from the copy, then hand the size to the page: the visible page only ever jumps
+    // straight to the size it will keep, so there is no frame with the wrong type on it.
+    useLayoutEffect(() => {
+        const box = boxRef.current;
+        const probe = probeRef.current;
+        if (!box || !probe) return;
+        const avail = box.clientWidth;
+        if (!avail) return;
+        const next = fitWidth(probe, avail);
+        if (next === null) return;
+        fitSizes.set(fitKey(page, avail), next);
+        lastFit = next;
+        if (onWidth) onWidth(avail);
+        setSize((prev) => (Math.abs(prev - next) < 0.05 ? prev : next));
+    }, [page, ready, tick, onWidth]);
+
+    // The ayah marks keep their own size, so a line can still spill a few pixels past the box
+    // the fit measured. One more pass, measured on the real render, takes that back.
+    useLayoutEffect(() => {
+        const box = boxRef.current;
+        if (!box) return;
+        const over = box.scrollWidth - box.clientWidth;
+        if (over <= 1 || size <= 10) return;
+        const shrunk = Math.max(10, (size * box.clientWidth) / box.scrollWidth - 0.4);
+        if (shrunk < size - 0.1) setSize(shrunk);
+    }, [size, page, ready]);
+
+    return (
+        <div className="ms-page">
+            <div className="ms-head">
+                <span className="ms-juz">{juzName(info.juz, lang)}</span>
+                {onIndex ? (
+                    <button type="button" className="ms-surah ms-surah-btn" onClick={onIndex} aria-label={s.surahList}>
+                        {SURAHS[info.surah - 1].name}
+                        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="ms-surah-chev">
+                            <path
+                                d="M6 3.5 10.5 8 6 12.5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                        </svg>
+                    </button>
+                ) : (
+                    <span className="ms-surah">{SURAHS[info.surah - 1].name}</span>
+                )}
+            </div>
+            <MushafLines
+                s={s}
+                page={page}
+                active={active}
+                size={size}
+                linesRef={boxRef}
+                tapAyah={tapAyah}
+                startHold={startHold}
+                clearHold={clearHold}
+            />
             <div className="ms-foot">
                 <span className="ms-num">{arabicNumber(page)}</span>
+            </div>
+            <div className="ms-probe" aria-hidden="true">
+                <div ref={probeRef}>
+                    <MushafLines
+                        s={s}
+                        page={page}
+                        active={null}
+                        size={100}
+                        probe
+                        tapAyah={() => undefined}
+                        startHold={() => undefined}
+                        clearHold={() => undefined}
+                    />
+                </div>
             </div>
         </div>
     );
 }
+
+/** One of the two pages either side of the one on screen, measured before he reaches it. */
+export function PagePrewarm({ s, page, width }: { s: Strings; page: number; width: number }) {
+    const wrapRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const wrap = wrapRef.current;
+        if (!wrap || !width) return;
+        if (fitSizes.has(fitKey(page, width))) return;
+        const next = fitWidth(wrap, width);
+        if (next === null) return;
+        fitSizes.set(fitKey(page, width), next);
+    }, [page, width]);
+    return (
+        <div className="ms-probe" aria-hidden="true">
+            <div ref={wrapRef}>
+                <MushafLines
+                    s={s}
+                    page={page}
+                    active={null}
+                    size={100}
+                    probe
+                    tapAyah={() => undefined}
+                    startHold={() => undefined}
+                    clearHold={() => undefined}
+                />
+            </div>
+        </div>
+    );
+}
+
 
 type NavProps = {
     s: Strings;

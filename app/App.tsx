@@ -24,6 +24,7 @@ import { METHODS_EN, STRINGS, type Lang } from './lib/i18n';
 import { EGYPT } from './lib/geo-eg';
 import { WORLD } from './lib/geo-world';
 import { findPath, label, nearestCity, type Selection } from './lib/geo';
+import { appBack, noteRoute, registerBack } from './lib/backStack';
 import { detectLocation } from './lib/locate';
 import {
     PRAYER_KEYS,
@@ -89,7 +90,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٤٧';
+const APP_VERSION = 'نسخة ١٤٨';
 
 function quranCardIcon(kind: string) {
     if (kind === 'listen') {
@@ -318,12 +319,43 @@ export function App() {
     // The bar always wins. A screen pushed over the routes (the khatma sheet, the khatma
     // screen) used to stay on top after a tab was tapped, so the tab looked dead. Any change
     // of route closes them, which is also what the back arrow does.
+    const routeSeen = useRef(false);
     useEffect(() => {
+        // The first screen is the bottom of the stack; every later one is a step back.
+        if (routeSeen.current) noteRoute();
+        routeSeen.current = true;
         setSheetOpen(false);
         setDetailOpen(false);
         setHoldAyah(null);
         setTimesOpen(false);
     }, [path]);
+
+    // The back press closes what is open on this screen before it goes anywhere: the bar over a
+    // held ayah, the times list, the khatma screens. Only when none of them is open does the
+    // press become a step back to the screen before.
+    useEffect(
+        () =>
+            registerBack(() => {
+                if (holdAyah) {
+                    setHoldAyah(null);
+                    return true;
+                }
+                if (timesOpen) {
+                    setTimesOpen(false);
+                    return true;
+                }
+                if (sheetOpen) {
+                    setSheetOpen(false);
+                    return true;
+                }
+                if (detailOpen) {
+                    setDetailOpen(false);
+                    return true;
+                }
+                return false;
+            }),
+        [holdAyah, timesOpen, sheetOpen, detailOpen],
+    );
 
     // Tapping the tab of the screen he is already on changes nothing, so the bar closes what is
     // open on the tap itself as well, not only when the address changes.
@@ -738,7 +770,7 @@ export function App() {
 
     const times = [
         { key: 'fajr', label: t.fajr, at: schedule.instants.fajr, note: '' },
-        { key: 'sunrise', label: t.sunrise, at: schedule.instants.sunrise, note: t.sunriseNote },
+        { key: 'sunrise', label: t.sunrise, at: schedule.instants.sunrise, note: '' },
         { key: 'dhuhr', label: prayerLabel('dhuhr'), at: schedule.instants.dhuhr, note: '' },
         { key: 'asr', label: t.asr, at: schedule.instants.asr, note: '' },
         { key: 'maghrib', label: t.maghrib, at: schedule.instants.maghrib, note: '' },
@@ -1171,7 +1203,10 @@ export function App() {
     );
 
     // One list of the full times, used by the times screen and by the home toggle.
+    // The list keeps the same 20px the screen title and the cards' text keep, so every time sits
+    // fully inside the screen instead of running into the edge.
     const timesBlock = (
+        <div className="sal-times-wrap">
         <Group label={t.timesHeading} heading>
             <div className="sal-times-grid">
                 <Rows>{times.slice(0, 3).map(renderTime)}</Rows>
@@ -1187,6 +1222,7 @@ export function App() {
                 {t.timesIn} {place.city[lang]} · {utcLabel(schedule.offsetMin)}
             </Caption>
         </Group>
+        </div>
     );
 
     const timesPage = (
@@ -1562,7 +1598,7 @@ export function App() {
             holdBar={holdBar}
             onLeave={() => {
                 // Leaving fullscreen is the back press on Android; the page leaves with it.
-                if (window.history.length > 1) window.history.back();
+                if (!appBack() && window.history.length > 1) window.history.back();
             }}
             marks={marks}
             onToggleMark={(key) =>
@@ -2063,7 +2099,6 @@ export function App() {
                     {remindOn ? t.on : t.off}
                 </FileButton>
             </div>
-            <p className="sal-note">{t.remindShort}</p>
             <p className="sal-sub">{t.remindEach}</p>
             <div className="sal-per">
                 {PRAYER_KEYS.map((key) => {
@@ -2141,7 +2176,6 @@ export function App() {
                     </FileButton>
                 ))}
             </div>
-            <p className="sal-hint">{t.preAdhanHint}</p>
             <p className="sal-sub">{t.offsetLabel}</p>
             <div className="sal-per">
                 {PRAYER_KEYS.map((key) => {
@@ -2232,14 +2266,12 @@ export function App() {
             </div>
             {extraRow('duha', t.duhaLabel)}
             {extraRow('night', t.nightLabel)}
-            <p className="sal-note">{t.remindShort}</p>
         </>,
     );
 
     const settingsAdhkarPage = settingsSubPage(<>
             {extraRow('morning', t.morningAdhkar)}
             {extraRow('evening', t.eveningAdhkar)}
-            <p className="sal-note">{t.remindShort}</p>
         </>,
     );
 
@@ -2267,7 +2299,7 @@ export function App() {
     const settingsAboutPage = settingsSubPage(<>
             {checkUpdateRow}
             <p className="sal-note">{t.adhanCredit}</p>
-            <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 124'}</p>
+            <p className="sal-version">{lang === 'ar' ? APP_VERSION : 'Version 148'}</p>
         </>,
     );
 
@@ -2388,7 +2420,6 @@ export function App() {
                         >
                             {t.preAdhanMute}
                         </FileButton>
-                        <span className="sal-note">{t.remindShort}</span>
                     </div>
                 </Callout>
             ) : null}
@@ -2407,7 +2438,7 @@ export function App() {
             {alert ? (
                 <Callout title={`${t.adhanTitle} ${prayerLabel(alert.key)}`} tone="note">
                     <p className="sal-callout-line">
-                        <bdi dir="ltr">{clockIn(alert.at, tz, lang)}</bdi> — {t.adhanBody}
+                        <bdi dir="ltr">{clockIn(alert.at, tz, lang)}</bdi>
                     </p>
                     {adhanOn ? (
                         <div className="sal-callout-actions">
