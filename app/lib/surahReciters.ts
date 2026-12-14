@@ -15,6 +15,8 @@ import p13 from '../photos/reciters/13.png';
 import p14 from '../photos/reciters/14.png';
 import p15 from '../photos/reciters/15.png';
 import p16 from '../photos/reciters/16.png';
+// Wikimedia Commons, CC BY-SA 3.0: the file names him as Imam of Masjid al-Haram.
+import p17 from '../photos/reciters/17.png';
 
 // Surah listening plays the surah ayah after ayah from everyayah.com, the same host the
 // reader's per-ayah player uses and the one that plays on his phone. Every folder here
@@ -79,7 +81,7 @@ export const SURAH_RECITERS: SurahReciter[] = [
     { id: 'sahl-yassin-128kbps', name: 'سهل ياسين', folder: 'Sahl_Yassin_128kbps' },
     { id: 'yaser-salamah-128kbps', name: 'ياسر سلامة', folder: 'Yaser_Salamah_128kbps' },
     { id: 'akram-alalaqimy-128kbps', name: 'أكرم العلاقمي', folder: 'Akram_AlAlaqimy_128kbps' },
-    { id: 'ali-jaber-64kbps', name: 'علي جابر', folder: 'Ali_Jaber_64kbps' },
+    { id: 'ali-jaber-64kbps', name: 'علي جابر', folder: 'Ali_Jaber_64kbps', photo: p17 },
     { id: 'fares-abbad-64kbps', name: 'فارس عباد', folder: 'Fares_Abbad_64kbps' },
     { id: 'ayman-sowaid-64kbps', name: 'أيمن سويد', folder: 'Ayman_Sowaid_64kbps' },
     { id: 'warsh-warsh-ibrahim-aldosary-128kbps', name: 'إبراهيم الدوسري (رواية ورش)', folder: 'warsh/warsh_ibrahim_aldosary_128kbps' },
