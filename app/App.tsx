@@ -105,7 +105,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٧١';
+const APP_VERSION = 'نسخة ١٧٢';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -1706,6 +1706,13 @@ export function App() {
                 page={savedPage}
                 onGoPage={(target) => {
                     setPage(target);
+                    setIndexSheet(false);
+                    window.location.hash = '#/quran/read';
+                }}
+                onGoAyah={(surah, ayah) => {
+                    // A result in the text lands on the ayah itself, not only on its page.
+                    setPage(pageOfAyah(surah, ayah));
+                    setFocusAyah({ surah, ayah });
                     setIndexSheet(false);
                     window.location.hash = '#/quran/read';
                 }}

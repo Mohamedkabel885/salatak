@@ -501,6 +501,16 @@ export function QuranReader({
 
     // The ayah he is working with, drawn as one band across its line while the sheet is up.
     const activeMark = tap;
+    // An ayah he arrived at from a search result or a khatma: shown as a band for a moment, with no
+    // sheet over the page, so he can see where he landed.
+    const [flash, setFlash] = useState<{ surah: number; from: number; to: number } | null>(null);
+    useEffect(() => {
+        if (!focus) return undefined;
+        setFlash({ surah: focus.surah, from: focus.ayah, to: focus.ayah });
+        const timer = window.setTimeout(() => setFlash(null), 2000);
+        return () => window.clearTimeout(timer);
+    }, [focus]);
+    const markOn = tap ?? flash;
 
     const swallowNextClick = () => {
         const swallow = (event: Event) => {
@@ -725,7 +735,7 @@ export function QuranReader({
                                 s={s}
                                 lang={lang}
                                 page={page}
-                                active={activeMark}
+                                active={markOn}
                                 onAyah={openAyah}
                                 onHold={openAyah}
                                 onClear={clearMark}

@@ -10,6 +10,8 @@ type Props = {
     onClose: () => void;
     page: number;
     onGoPage: (page: number) => void;
+    /** A result in the Quran text: land on that ayah, not just its page. */
+    onGoAyah?: (surah: number, ayah: number) => void;
 };
 
 // First page of each of the 30 ajza', read straight off the page table so nothing is invented.
@@ -37,11 +39,72 @@ function fold(text: string) {
         .toLowerCase();
 }
 
-export function SurahSheet({ lang, open, onClose, page, onGoPage }: Props) {
+/**
+ * The field types to itself: the list under it is a hundred rows, and re-drawing them for every
+ * letter is what made typing feel heavy. It reports the text once he pauses.
+ */
+function SearchField({
+    placeholder,
+    onSettled,
+    onFocus,
+    onBlur,
+}: {
+    placeholder: string;
+    onSettled: (text: string) => void;
+    onFocus: () => void;
+    onBlur: () => void;
+}) {
+    const [text, setText] = useState('');
+    useEffect(() => {
+        const id = window.setTimeout(() => onSettled(text), 140);
+        return () => window.clearTimeout(id);
+    }, [text, onSettled]);
+    return (
+        <input
+            className="sh-search"
+            type="search"
+            inputMode="search"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            placeholder={placeholder}
+            aria-label={placeholder}
+        />
+    );
+}
+
+export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Props) {
     const ref = useRef<HTMLDialogElement>(null);
     const [tab, setTab] = useState<'surah' | 'juz'>('surah');
     const [query, setQuery] = useState('');
     const JUZ_START = useMemo(juzStarts, []);
+    // The Quran text is a separate 1.5 MB chunk, so the search module is fetched when he starts
+    // typing and never before. Until it lands the surah names still answer.
+    const [search, setSearch] = useState<typeof import('../lib/quranSearch') | null>(null);
+    const asked = useRef(false);
+    const askForText = () => {
+        if (asked.current) return;
+        asked.current = true;
+        void import('../lib/quranSearch').then((mod) => setSearch(mod));
+    };
+    // The table of folded ayahs is a big chunk. It is fetched while the sheet is opening, which is
+    // already a transition, so that tapping the field and opening the keyboard costs nothing.
+    useEffect(() => {
+        if (!open || asked.current) return undefined;
+        const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+            .requestIdleCallback;
+        const go = () => askForText();
+        const handle = idle ? idle(go, { timeout: 1200 }) : window.setTimeout(go, 250);
+        return () => {
+            const cancel = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+            if (cancel) cancel(handle);
+            else window.clearTimeout(handle);
+        };
+    }, [open]);
+    // The sheet keeps the height it opened at while the keyboard is coming up: a box that resizes
+    // with the keyboard lays its rows out again, and that relayout is what he saw as a blank beat.
+    const [frozen, setFrozen] = useState<number | null>(null);
 
     useEffect(() => {
         const el = ref.current;
@@ -54,6 +117,10 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage }: Props) {
     }, [open]);
 
     const needle = fold(query);
+    const found = useMemo(() => {
+        if (!search || needle.length < 2) return { hits: [], total: 0 };
+        return search.search(query, 20);
+    }, [search, needle, query]);
     const rows = useMemo(() => {
         if (!needle) return SURAHS;
         return SURAHS.filter((item) => {
@@ -75,7 +142,7 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage }: Props) {
                 if (event.target === ref.current) onClose();
             }}
         >
-            <div className="sh-in">
+            <div className="sh-in" style={frozen ? { height: frozen, maxHeight: frozen } : undefined}>
                 <div className="sh-grip" aria-hidden="true" />
                 <div className="sh-tabs" role="tablist">
                     <button
@@ -99,18 +166,53 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage }: Props) {
                 </div>
 
                 {tab === 'surah' ? (
-                    <input
-                        className="sh-search"
-                        type="search"
-                        inputMode="search"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder={lang === 'ar' ? 'ابحث عن سورة' : 'Search a surah'}
-                        aria-label={lang === 'ar' ? 'ابحث عن سورة' : 'Search a surah'}
+                    <SearchField
+                        placeholder={lang === 'ar' ? 'ابحث عن آية أو سورة' : 'Search an ayah or surah'}
+                        onSettled={(text) => setQuery(text)}
+                        onFocus={() => {
+                            const box = ref.current?.querySelector('.sh-in') as HTMLElement | null;
+                            if (box) setFrozen(Math.round(box.getBoundingClientRect().height));
+                        }}
+                        onBlur={() => setFrozen(null)}
                     />
                 ) : null}
 
-                <div className="sh-list">
+                <div className={rows.length > 60 && !needle ? 'sh-list is-long' : 'sh-list'}>
+                    {tab === 'surah' && needle && found.hits.length ? (
+                        <>
+                            <p className="sh-section">{lang === 'ar' ? 'في الآيات' : 'In the ayahs'}</p>
+                            {found.hits.map((hit) => (
+                                <div key={`a${hit.surah}:${hit.ayah}`} className="sh-row">
+                                    <span className="sh-badge">{arabicNumber(hit.surah)}</span>
+                                    <button
+                                        type="button"
+                                        className="sh-main"
+                                        onClick={() => {
+                                            onGoAyah?.(hit.surah, hit.ayah);
+                                        }}
+                                    >
+                                        <span className="sh-name">
+                                            {search ? search.surahName(hit.surah) : ''}
+                                            <span className="sh-ayah-n">
+                                                {lang === 'ar' ? 'آية' : 'ayah'} {arabicNumber(hit.ayah)}
+                                            </span>
+                                        </span>
+                                        <span className="sh-meta">
+                                            {lang === 'ar' ? 'صفحة' : 'page'} {arabicNumber(hit.page)}
+                                        </span>
+                                    </button>
+                                </div>
+                            ))}
+                            {found.total > found.hits.length ? (
+                                <p className="sh-hint">
+                                    {lang === 'ar'
+                                        ? `${arabicNumber(found.total)} نتيجة، بتظهر أول ${arabicNumber(found.hits.length)}`
+                                        : `${found.total} results, first ${found.hits.length} shown`}
+                                </p>
+                            ) : null}
+                            <p className="sh-section">{lang === 'ar' ? 'السور' : 'Surahs'}</p>
+                        </>
+                    ) : null}
                     {tab === 'surah'
                         ? rows.map((item) => {
                               return (
