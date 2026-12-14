@@ -98,6 +98,12 @@ type PageProps = {
 const fitSizes = new Map<string, number>();
 const fitKey = (page: number, width: number) => `${page}:${Math.round(width)}`;
 let lastFit = 19;
+// The width the last fit was taken at, and whether the face has arrived. A page that already has
+// a size for this width does not measure itself again: measuring means laying out a second copy of
+// all fifteen lines, and on a page turn that copy was being built for a page nobody was reading.
+let lastAvail = 0;
+let fontsReady = false;
+let widthDirty = true;
 
 // The page is fitted by measuring a copy of its own lines off to the side at 100px, never by
 // resizing the page he is looking at. Resizing the live page is what emptied the screen between
@@ -140,12 +146,43 @@ function MushafLines({
     probe?: boolean;
 }) {
     const lines = useMemo(() => layout(page), [page]);
+    // One press handler for the whole page instead of six on every word: the ayah under the finger
+    // is read off the word itself, and the page keeps a single set of listeners. A page is around
+    // two hundred and fifty words, so this is fifteen hundred closures that are not made on every
+    // draw of it, and one listener that runs instead of six.
+    const wordAt = (event: React.SyntheticEvent): { surah: number; ayah: number } | null => {
+        const target = event.target as HTMLElement | null;
+        const el = target && target.closest ? (target.closest('[data-ayah]') as HTMLElement | null) : null;
+        const raw = el?.dataset.ayah;
+        if (!raw) return null;
+        const [surah, ayah] = raw.split(':').map(Number);
+        if (!surah || !ayah) return null;
+        return { surah, ayah };
+    };
     // Al-Fatihah and Al-Baqarah's opening page are drawn the way the printed sheet is: every line
     // runs the full width of the page, edge to edge, and the short last line sits centred where
     // the print ends it.
     const centredLast = page === 1 || page === 2;
     return (
-            <div className="ms-lines" ref={linesRef} style={{ fontSize: `${size}px` }}>
+            <div
+                className="ms-lines"
+                ref={linesRef}
+                style={{ fontSize: `${size}px` }}
+                onClick={(event) => {
+                    if (probe) return;
+                    const word = wordAt(event);
+                    if (word) tapAyah(word.surah, word.ayah);
+                }}
+                onPointerDown={(event) => {
+                    if (probe) return;
+                    const word = wordAt(event);
+                    if (word) startHold(word.surah, word.ayah, event);
+                }}
+                onPointerMove={probe ? undefined : moveHold}
+                onPointerUp={probe ? undefined : endHold}
+                onPointerCancel={probe ? undefined : endHold}
+                onContextMenu={probe ? undefined : (event) => event.preventDefault()}
+            >
                 {lines.map((line, index) => {
                     if (line.kind === 'band') {
                         return (
@@ -190,12 +227,6 @@ function MushafLines({
                                             className={`ms-end${endOn ? ' is-active' : ''}`}
                                             data-ayah={`${token.surah}:${token.n}`}
                                             aria-label={`${s.tafsirLabel} ${arabicNumber(token.n)}`}
-                                            onClick={() => tapAyah(token.surah, token.n)}
-                                            onPointerDown={(event) => startHold(token.surah, token.n, event)}
-                                            onPointerMove={moveHold}
-                                            onPointerUp={endHold}
-                                            onPointerCancel={moveHold}
-                                            onContextMenu={(event) => event.preventDefault()}
                                         >
                                             <AyahMark n={token.n} />
                                         </button>
@@ -213,12 +244,6 @@ function MushafLines({
                                         key={i}
                                         className={`ms-w${on ? ' is-active' : ''}`}
                                         data-ayah={`${token.surah}:${token.ayah}`}
-                                        onClick={() => tapAyah(token.surah, token.ayah)}
-                                        onPointerDown={(event) => startHold(token.surah, token.ayah, event)}
-                                        onPointerMove={moveHold}
-                                        onPointerUp={endHold}
-                                        onPointerCancel={moveHold}
-                                        onContextMenu={(event) => event.preventDefault()}
                                     >
                                         {token.text}
                                     </span>
@@ -235,9 +260,11 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
     const boxRef = useRef<HTMLDivElement>(null);
     const probeRef = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState(lastFit);
-    const [ready, setReady] = useState(false);
+    const [ready, setReady] = useState(fontsReady);
     const [tick, setTick] = useState(0);
     const info = PAGE_INFO[page - 1];
+    // A page whose size is already known at this width is drawn without the measuring copy.
+    const needProbe = widthDirty || !ready || !lastAvail || !fitSizes.has(fitKey(page, lastAvail));
 
     // Holding an ayah opens its options, and a plain tap does nothing at all, the same as the
     // ayah-by-ayah list. A phone fires its click when the finger lifts, after the hold already
@@ -272,9 +299,10 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
 
     useEffect(() => clearHold, []);
 
-    // Six tenths of a second, which is what he asked for. It is one constant on purpose: the
-    // wrapper keeps the same number in MainActivity.HOLD_MS, and the two change together.
-    const HOLD_MS = 600;
+    // Just under half a second: long enough that a tap is not a hold, short enough that the sheet
+    // does not feel like a wait. It is one constant on purpose: the wrapper keeps the same number
+    // in MainActivity.HOLD_MS, and the two change together.
+    const HOLD_MS = 430;
     const startHold = (surah: number, ayah: number, event?: React.PointerEvent) => {
         clearHold();
         holdRef.current.fired = false;
@@ -318,6 +346,8 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
         }
         let alive = true;
         fonts.ready.then(() => {
+            fontsReady = true;
+            widthDirty = true;
             if (alive) setReady(true);
         });
         return () => {
@@ -328,7 +358,10 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
     // Refit whenever the page box changes width: rotation to landscape, a resized window,
     // or the font-size control widening the page.
     useEffect(() => {
-        const onResize = () => setTick((value) => value + 1);
+        const onResize = () => {
+            widthDirty = true;
+            setTick((value) => value + 1);
+        };
         window.addEventListener('resize', onResize);
         window.addEventListener('orientationchange', onResize);
         const box = boxRef.current;
@@ -358,18 +391,28 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
     // again meant a layout of every line on the page twice on the way in.
     useLayoutEffect(() => {
         const box = boxRef.current;
+        if (!box) return;
+        if (!widthDirty && ready && lastAvail) {
+            const kept = fitSizes.get(fitKey(page, lastAvail));
+            if (kept !== undefined) {
+                lastFit = kept;
+                setSize((prev) => (Math.abs(prev - kept) < 0.05 ? prev : kept));
+                return;
+            }
+        }
         const probe = probeRef.current;
-        if (!box || !probe) return;
+        if (!probe) return;
         const avail = box.clientWidth;
         if (!avail) return;
-        const kept = fitSizes.get(fitKey(page, avail));
-        if (kept !== undefined && ready) {
-            lastFit = kept;
-            setSize((prev) => (Math.abs(prev - kept) < 0.05 ? prev : kept));
+        const next = fitWidth(probe, avail);
+        if (next === null) {
+            // Nothing to measure against: ask for a render with the copy in place.
+            widthDirty = true;
+            setTick((value) => value + 1);
             return;
         }
-        const next = fitWidth(probe, avail);
-        if (next === null) return;
+        lastAvail = avail;
+        widthDirty = false;
         // A size measured before the face arrived is the fallback font's, so it is not kept.
         if (ready) fitSizes.set(fitKey(page, avail), next);
         lastFit = next;
@@ -426,7 +469,7 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
             </div>
             <div className="ms-probe" aria-hidden="true">
                 <div ref={probeRef}>
-                    <MushafLines
+                    {needProbe ? <MushafLines
                         s={s}
                         page={page}
                         active={null}
@@ -437,7 +480,7 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
                         moveHold={() => undefined}
                         endHold={() => undefined}
                         clearHold={() => undefined}
-                    />
+                    /> : null}
                 </div>
             </div>
         </div>

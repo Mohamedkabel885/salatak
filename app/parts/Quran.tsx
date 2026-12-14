@@ -828,6 +828,10 @@ export function QuranReader({
                     if (tap) onSetLastRead?.(tap.surah, tap.from);
                 }}
                 onClose={() => {
+                    // However the sheet goes away - the close button, the back key, a tap outside it -
+                    // the ayah that was playing goes with it. Leaving a voice talking over a sheet
+                    // that is no longer there is the worst of both.
+                    stopAyah();
                     setPicked(tap);
                     setTap(null);
                 }}

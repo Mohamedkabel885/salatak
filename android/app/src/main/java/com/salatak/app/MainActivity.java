@@ -79,9 +79,9 @@ public class MainActivity extends BridgeActivity {
     // A sheet is open: the page's own dialog stops the page, but the touches measured here would
     // still turn pages and open the panel behind it, so nothing is measured while it is up.
     private boolean modalOpen;
-    // Six tenths of a second, the same number as HOLD_MS in parts/Mushaf.tsx. The two change
+    // Just under half a second, the same number as HOLD_MS in parts/Mushaf.tsx. The two change
     // together.
-    private static final long HOLD_MS = 600;
+    private static final long HOLD_MS = 430;
     private static final float HOLD_SLIP_DP = 28f;
     private static final float TURN_SLIP_DP = 8f;
 

@@ -229,14 +229,18 @@ export function AyahSheet({ s, lang, open, surah, from, to, marked, onClose, onR
                 </button>
             </div>
         </dialog>
-        <ShareAyah
-            s={s}
-            lang={lang}
-            open={shareOpen}
-            surah={surah}
-            ayah={surah ? from : null}
-            onClose={() => setShareOpen(false)}
-        />
+        {/* Made when he asks for it: the share card draws the ayah into a picture, and none of
+            that work belongs to opening the sheet. */}
+        {shareOpen ? (
+            <ShareAyah
+                s={s}
+                lang={lang}
+                open
+                surah={surah}
+                ayah={surah ? from : null}
+                onClose={() => setShareOpen(false)}
+            />
+        ) : null}
         </>
     );
 }
