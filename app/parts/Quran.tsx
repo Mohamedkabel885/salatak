@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Caption, FileButton, NavLink } from '@instinct/files';
 import { SURAHS } from '../data/quran';
 import { AYAHS } from '../lib/ayahs';
@@ -343,13 +343,15 @@ export function QuranReader({
     const settleTimer = useRef<number | null>(null);
     const turnRef = useRef<HTMLDivElement>(null);
     const liveRef = useRef<HTMLDivElement>(null);
-    // The pages on either side are drawn before the finger touches anything, so a turn only has to
-    // move them. Building the incoming page inside the gesture is what made the drag stutter: the
-    // page was being laid out at the exact moment he was moving it.
-    const prevRef = useRef<HTMLDivElement>(null);
-    const nextRef = useRef<HTMLDivElement>(null);
-    const sideOf = (dir: 1 | -1) => (dir === 1 ? nextRef : prevRef);
-    const noopAyah = useCallback(() => undefined, []);
+    // A ring of pages stays mounted around the one he is reading: two behind and two ahead. They
+    // are keyed by their page number, so turning the page changes which one is live and never
+    // rebuilds the ones he already has - a turn only moves nodes that are already drawn. The page
+    // that joins the far end is built after he has settled, in idle time, never inside the gesture.
+    const ringAround = (p: number) =>
+        [p - 2, p - 1, p, p + 1, p + 2].filter((n) => n >= 1 && n <= TOTAL_PAGES);
+    const [ring, setRing] = useState<number[]>(() => ringAround(page));
+    const sideEls = useRef(new Map<number, HTMLDivElement>());
+    const sideOf = (dir: 1 | -1) => sideEls.current.get(page + dir) ?? null;
     const dragTurn = useRef<{
         dir: 1 | -1;
         page: number;
@@ -373,6 +375,22 @@ export function QuranReader({
     };
     useEffect(() => () => clearTimers(), []);
 
+    // The ring is refilled once the turn is over: one page leaves at the far end, one joins it, and
+    // that build happens while nothing is moving.
+    useEffect(() => {
+        // In idle time, so the page that joins the far end is built when nothing is moving.
+        const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+            .requestIdleCallback;
+        const fill = () => setRing(ringAround(page));
+        const handle = idle ? idle(fill, { timeout: 1500 }) : window.setTimeout(fill, 600);
+        return () => {
+            const cancel = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+            if (cancel) cancel(handle);
+            else window.clearTimeout(handle);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [page]);
+
     const settleAfter = () => {
         setSettling(true);
         settleTimer.current = window.setTimeout(() => {
@@ -383,7 +401,7 @@ export function QuranReader({
 
     const paintTurn = (p: number, dir: 1 | -1) => {
         const live = liveRef.current;
-        const lower = sideOf(dir).current;
+        const lower = sideOf(dir);
         if (lower) lower.style.visibility = p > 0 ? 'visible' : 'hidden';
         if (live) {
             live.style.transform = `translate3d(${dir * p * 100}%, 0, 0)`;
@@ -396,7 +414,7 @@ export function QuranReader({
 
     const clearPaint = () => {
         const live = liveRef.current;
-        const sides = [prevRef.current, nextRef.current];
+        const sides = Array.from(sideEls.current.values());
         [live, ...sides].forEach((el) => {
             if (!el) return;
             el.style.transition = '';
@@ -442,7 +460,7 @@ export function QuranReader({
         dragTurn.current = null;
         if (!d || !d.live) return;
         const live = liveRef.current;
-        const lower = sideOf(d.dir).current;
+        const lower = sideOf(d.dir);
         const easing = 'transform 260ms cubic-bezier(0.25, 0, 0.2, 1)';
         const p = commit ? 1 : 0;
         if (live) {
@@ -727,28 +745,42 @@ export function QuranReader({
                         className={`ms-turn${dragging ? ' is-dragging' : ''}${settling ? ' is-settling' : ''}`}
                         data-dir={under ? (under.dir > 0 ? 'next' : 'prev') : undefined}
                     >
-                        {page > 1 ? (
-                            <div className="ms-turn-under is-prev" key={`p${page - 1}`} ref={prevRef} aria-hidden="true">
-                                <MushafPage s={s} lang={lang} page={page - 1} active={null} onAyah={noopAyah} />
-                            </div>
-                        ) : null}
-                        {page < TOTAL_PAGES ? (
-                            <div className="ms-turn-under is-next" key={`n${page + 1}`} ref={nextRef} aria-hidden="true">
-                                <MushafPage s={s} lang={lang} page={page + 1} active={null} onAyah={noopAyah} />
-                            </div>
-                        ) : null}
-                        <div className="ms-turn-live" key={page} ref={liveRef}>
-                            <MushafPage
-                                s={s}
-                                lang={lang}
-                                page={page}
-                                active={markOn}
-                                onAyah={openAyah}
-                                onHold={openAyah}
-                                onClear={clearMark}
-                                onIndex={() => setSheet(true)}
-                            />
-                        </div>
+                        {/* Every page in the ring is one child of this list, keyed by its number.
+                            The live page is the same element as the one that was its neighbour a
+                            moment ago, so turning only swaps a class - nothing is built. */}
+                        {ring.map((n) => {
+                            const live = n === page;
+                            return (
+                                <div
+                                    className={
+                                        live
+                                            ? 'ms-turn-live'
+                                            : `ms-turn-under${n < page ? ' is-prev' : ' is-next'}`
+                                    }
+                                    key={n}
+                                    ref={
+                                        live
+                                            ? liveRef
+                                            : (el) => {
+                                                  if (el) sideEls.current.set(n, el);
+                                                  else sideEls.current.delete(n);
+                                              }
+                                    }
+                                    aria-hidden={live ? undefined : 'true'}
+                                >
+                                    <MushafPage
+                                        s={s}
+                                        lang={lang}
+                                        page={n}
+                                        active={live ? markOn : null}
+                                        onAyah={openAyah}
+                                        onHold={openAyah}
+                                        onClear={clearMark}
+                                        onIndex={() => setSheet(true)}
+                                    />
+                                </div>
+                            );
+                        })}
                         <div className="ms-turn-shade" aria-hidden="true" />
                     </div>
                     </div>
