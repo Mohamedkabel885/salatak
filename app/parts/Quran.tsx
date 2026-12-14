@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Caption, FileButton, NavLink } from '@instinct/files';
 import { SURAHS } from '../data/quran';
 import { AYAHS } from '../lib/ayahs';
@@ -343,7 +343,13 @@ export function QuranReader({
     const settleTimer = useRef<number | null>(null);
     const turnRef = useRef<HTMLDivElement>(null);
     const liveRef = useRef<HTMLDivElement>(null);
-    const underRef = useRef<HTMLDivElement>(null);
+    // The pages on either side are drawn before the finger touches anything, so a turn only has to
+    // move them. Building the incoming page inside the gesture is what made the drag stutter: the
+    // page was being laid out at the exact moment he was moving it.
+    const prevRef = useRef<HTMLDivElement>(null);
+    const nextRef = useRef<HTMLDivElement>(null);
+    const sideOf = (dir: 1 | -1) => (dir === 1 ? nextRef : prevRef);
+    const noopAyah = useCallback(() => undefined, []);
     const dragTurn = useRef<{
         dir: 1 | -1;
         page: number;
@@ -377,7 +383,8 @@ export function QuranReader({
 
     const paintTurn = (p: number, dir: 1 | -1) => {
         const live = liveRef.current;
-        const lower = underRef.current;
+        const lower = sideOf(dir).current;
+        if (lower) lower.style.visibility = p > 0 ? 'visible' : 'hidden';
         if (live) {
             live.style.transform = `translate3d(${dir * p * 100}%, 0, 0)`;
             live.style.setProperty('--edge', String(Math.min(1, Math.abs(p) * 1.3)));
@@ -389,11 +396,12 @@ export function QuranReader({
 
     const clearPaint = () => {
         const live = liveRef.current;
-        const lower = underRef.current;
-        [live, lower].forEach((el) => {
+        const sides = [prevRef.current, nextRef.current];
+        [live, ...sides].forEach((el) => {
             if (!el) return;
             el.style.transition = '';
             el.style.transform = '';
+            if (el !== live) el.style.visibility = 'hidden';
         });
         if (live) live.style.removeProperty('--edge');
     };
@@ -434,7 +442,7 @@ export function QuranReader({
         dragTurn.current = null;
         if (!d || !d.live) return;
         const live = liveRef.current;
-        const lower = underRef.current;
+        const lower = sideOf(d.dir).current;
         const easing = 'transform 260ms cubic-bezier(0.25, 0, 0.2, 1)';
         const p = commit ? 1 : 0;
         if (live) {
@@ -719,15 +727,14 @@ export function QuranReader({
                         className={`ms-turn${dragging ? ' is-dragging' : ''}${settling ? ' is-settling' : ''}`}
                         data-dir={under ? (under.dir > 0 ? 'next' : 'prev') : undefined}
                     >
-                        {under ? (
-                            <div className="ms-turn-under" key={`u${under.page}`} ref={underRef} aria-hidden="true">
-                                <MushafPage
-                                    s={s}
-                                    lang={lang}
-                                    page={under.page}
-                                    active={null}
-                                    onAyah={() => undefined}
-                                />
+                        {page > 1 ? (
+                            <div className="ms-turn-under is-prev" key={`p${page - 1}`} ref={prevRef} aria-hidden="true">
+                                <MushafPage s={s} lang={lang} page={page - 1} active={null} onAyah={noopAyah} />
+                            </div>
+                        ) : null}
+                        {page < TOTAL_PAGES ? (
+                            <div className="ms-turn-under is-next" key={`n${page + 1}`} ref={nextRef} aria-hidden="true">
+                                <MushafPage s={s} lang={lang} page={page + 1} active={null} onAyah={noopAyah} />
                             </div>
                         ) : null}
                         <div className="ms-turn-live" key={page} ref={liveRef}>

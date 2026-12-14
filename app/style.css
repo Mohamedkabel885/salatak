@@ -878,6 +878,9 @@ body { background: var(--ds-page); }
     inset: 0;
     z-index: 0;
     background: var(--ms-paper);
+    /* Both neighbours are drawn ahead of the gesture and stay out of sight until a turn moves
+       them; visibility keeps their layout, so nothing has to be measured when the finger lands. */
+    visibility: hidden;
 }
 .ms-turn-live {
     position: relative;
