@@ -84,6 +84,14 @@ export const SURAH_RECITERS: SurahReciter[] = [
     { id: 'ayman-sowaid-64kbps', name: 'أيمن سويد', folder: 'Ayman_Sowaid_64kbps' },
     { id: 'warsh-warsh-ibrahim-aldosary-128kbps', name: 'إبراهيم الدوسري (رواية ورش)', folder: 'warsh/warsh_ibrahim_aldosary_128kbps' },
     {
+        id: 'muhammad-luhaidan',
+        name: 'محمد اللحيدان',
+        folder: '',
+        kind: 'surah',
+        server: 'https://cdn.mp3quran.net/audio/muhammad-luhaidan/r1/',
+        surahs: Array.from({ length: 114 }, (_, i) => i + 1),
+    },
+    {
         id: 'islam-sobhi',
         name: 'إسلام صبحي',
         folder: '',

@@ -281,6 +281,7 @@ export type Strings = {
     listenAyah: string;
     markSave: string;
     markRemove: string;
+    holdAck: string;
     marksTitle: string;
     marksEmpty: string;
     marksButton: string;
@@ -700,6 +701,7 @@ export const STRINGS: Record<Lang, Strings> = {
         listenAyah: 'اسمعه',
         markSave: 'احفظ الآية',
         markRemove: 'شيل العلامة',
+        holdAck: 'تم',
         marksTitle: 'الآيات المحفوظة',
         marksEmpty: 'مفيش آيات محفوظة.',
         marksButton: 'المحفوظات',
@@ -1132,6 +1134,7 @@ export const STRINGS: Record<Lang, Strings> = {
         listenAyah: 'Listen',
         markSave: 'Bookmark ayah',
         markRemove: 'Remove bookmark',
+        holdAck: 'Done',
         marksTitle: 'Bookmarked ayahs',
         marksEmpty: 'No bookmarked ayahs yet. Tap any ayah in the mushaf and save it here.',
         marksButton: 'Bookmarks',

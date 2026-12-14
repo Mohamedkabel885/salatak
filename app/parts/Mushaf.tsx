@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PAGES } from '../data/pages';
 import { BASMALA, SURAHS } from '../data/quran';
-import { AYAHS, PAGE_INFO, TOTAL_PAGES, juzName } from '../lib/quran';
+import { AYAHS } from '../lib/ayahs';
+import { PAGE_INFO, TOTAL_PAGES, juzName } from '../lib/quran';
 import type { Lang, Strings } from '../lib/i18n';
 
 export { arabicNumber } from '../lib/arabic';
@@ -343,23 +344,34 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
 
     // The Uthmanic face can settle a moment after the first paint on a phone, so the fit is run
     // again once the fonts have had time to arrive. Without it a line can end up wider than the
-    // page, and a line that overflows cannot be spread to the full width.
+    // page, and a line that overflows cannot be spread to the full width. Once they have arrived
+    // there is nothing left to wait for, and re-measuring would only cost a layout per turn.
     useEffect(() => {
+        if (ready) return undefined;
         const timers = [300, 1200].map((delay) => window.setTimeout(() => setTick((value) => value + 1), delay));
         return () => timers.forEach((timer) => window.clearTimeout(timer));
-    }, [page]);
+    }, [page, ready]);
 
     // Fit from the copy, then hand the size to the page: the visible page only ever jumps
-    // straight to the size it will keep, so there is no frame with the wrong type on it.
+    // straight to the size it will keep, so there is no frame with the wrong type on it. A page
+    // already measured at this width keeps that size: the turn only has to draw it, and measuring
+    // again meant a layout of every line on the page twice on the way in.
     useLayoutEffect(() => {
         const box = boxRef.current;
         const probe = probeRef.current;
         if (!box || !probe) return;
         const avail = box.clientWidth;
         if (!avail) return;
+        const kept = fitSizes.get(fitKey(page, avail));
+        if (kept !== undefined && ready) {
+            lastFit = kept;
+            setSize((prev) => (Math.abs(prev - kept) < 0.05 ? prev : kept));
+            return;
+        }
         const next = fitWidth(probe, avail);
         if (next === null) return;
-        fitSizes.set(fitKey(page, avail), next);
+        // A size measured before the face arrived is the fallback font's, so it is not kept.
+        if (ready) fitSizes.set(fitKey(page, avail), next);
         lastFit = next;
         setSize((prev) => (Math.abs(prev - next) < 0.05 ? prev : next));
     }, [page, ready, tick]);

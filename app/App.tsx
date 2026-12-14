@@ -16,7 +16,9 @@ import {
     useLocation,
 } from '@instinct/files';
 import { ContinueReading } from './parts/ContinueReading';
-import { MarksSheet } from './parts/AyahSheet';
+// The saved list prints ayahs, so it carries the 1.5 MB of page text with it. It opens on demand,
+// and the home screen should not wait for it: it arrives with the chunk when he asks for it.
+const MarksSheet = lazy(() => import('./parts/AyahSheet').then((mod) => ({ default: mod.MarksSheet })));
 import { SurahSheet } from './parts/SurahSheet';
 import { BottomTabs, TABS, TabIcon, isTabOn } from './parts/TabBar';
 import { AdhkarBar } from './parts/AdhkarBar';
@@ -103,7 +105,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٦٨';
+const APP_VERSION = 'نسخة ١٦٩';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -239,19 +241,35 @@ export function App() {
     const [muezzinId, setMuezzinId, muezzinSaved] = useStored('adhan.voice.v1', 'mishary');
     const [adhanVol, setAdhanVol] = useStored('adhan.vol.v1', 0.8);
     const [alertMode, setAlertMode] = useStored('alert.mode.v1', 'adhan' as 'adhan' | 'tone');
-    const [iqama, setIqama, iqamaSaved] = useStored('iqama.v1', { on: false, min: 15 });
+    const [iqama, setIqama, iqamaSaved] = useStored('iqama.v1', { on: false, min: 5 });
     // The iqama countdown carries the same two actions as the preparation: silence it for the day
     // (which also keeps its sound from landing) or take it off the page only.
     const [mutedIqama, setMutedIqama] = useState<string | null>(null);
     const [hiddenIqama, setHiddenIqama] = useState<string | null>(null);
-    // Ten was the old default; fifteen is what he settled on. Only that untouched default moves,
-    // a number he chose himself stays as it is.
+    // Fifteen was the old default; five is what he settled on: the iqama follows the adhan by five
+    // minutes unless he moves it himself.
     const iqamaMoved = useRef(false);
     useEffect(() => {
         if (!iqamaSaved || !iqamaSaved.ready || iqamaMoved.current) return;
         iqamaMoved.current = true;
-        if (iqama.min === 10) setIqama({ ...iqama, min: 15 });
+        if (iqama.min === 15) setIqama({ ...iqama, min: 5 });
     }, [iqamaSaved, iqama, setIqama]);
+
+    // The reader's page text is one 1.5 MB chunk that no other screen needs. It is warmed once the
+    // first screen is up, so opening the mushaf does not make him wait for it to be parsed.
+    useEffect(() => {
+        const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+            .requestIdleCallback;
+        const load = () => {
+            void import('./lib/ayahs');
+        };
+        const handle = idle ? idle(load, { timeout: 4000 }) : window.setTimeout(load, 2500);
+        return () => {
+            const cancel = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+            if (cancel) cancel(handle);
+            else window.clearTimeout(handle);
+        };
+    }, []);
 
     // The readiness reminder before the adhan: on by default and fifteen minutes early. `per`
     // keeps a switch per prayer so one prayer can be left out without losing the lead time.
@@ -1641,19 +1659,23 @@ export function App() {
                 onSaved={() => setSavedSheet(true)}
                 onIndex={() => setIndexSheet(true)}
             />
-            <MarksSheet
-                s={t}
-                lang={lang}
-                open={savedSheet}
-                keys={marks}
-                onClose={() => setSavedSheet(false)}
-                onOpenMark={(surahNumber, ayahNumber) => {
-                    setPage(pageOfAyah(surahNumber, ayahNumber));
-                    setSavedSheet(false);
-                    window.location.hash = '#/quran/read';
-                }}
-                onRemove={(key) => setMarks((current) => (current.includes(key) ? current.filter((item) => item !== key) : [key, ...current]))}
-            />
+            <Suspense fallback={null}>
+                <MarksSheet
+                    s={t}
+                    lang={lang}
+                    open={savedSheet}
+                    keys={marks}
+                    onClose={() => setSavedSheet(false)}
+                    onOpenMark={(surahNumber, ayahNumber) => {
+                        setPage(pageOfAyah(surahNumber, ayahNumber));
+                        setSavedSheet(false);
+                        window.location.hash = '#/quran/read';
+                    }}
+                    onRemove={(key) =>
+                        setMarks((current) => (current.includes(key) ? current.filter((item) => item !== key) : [key, ...current]))
+                    }
+                />
+            </Suspense>
             <SurahSheet
                 lang={lang}
                 open={indexSheet}
@@ -1743,6 +1765,7 @@ export function App() {
             onNeedTafsir={loadTafsir}
             focus={focusAyah}
             lastRead={lastRead}
+            onSetLastRead={(surah, ayah) => setLastRead({ s: surah, a: ayah })}
             onHold={(surah, ayah) => setHoldAyah({ surah, ayah })}
             onClearHold={() => setHoldAyah(null)}
             holdBar={holdBar}

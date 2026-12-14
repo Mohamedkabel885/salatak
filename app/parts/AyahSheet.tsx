@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SURAHS } from '../data/quran';
-import { AYAHS, pageOfAyah } from '../lib/quran';
+import { AYAHS } from '../lib/ayahs';
+import { pageOfAyah } from '../lib/quran';
 import type { Lang, Strings } from '../lib/i18n';
 import { arabicNumber } from '../lib/arabic';
 import { ShareAyah } from './ShareAyah';
@@ -17,6 +18,9 @@ type AyahProps = {
     onClose: () => void;
     onRange: (from: number, to: number) => void;
     onToggleMark: () => void;
+    /** Puts this ayah where the reading carries on from. */
+    onSetLastRead?: () => void;
+    isLastRead?: boolean;
     onTafsir: () => void;
     reciterId: string;
     playing: boolean;
@@ -39,9 +43,17 @@ const num = (lang: Lang, value: number) => (lang === 'ar' ? arabicNumber(value) 
 
 // A long press on an ayah opens this: the ayah itself, then the few things he does with it -
 // hear it from the sheikh he picked, save it, read its tafsir, or share it.
-export function AyahSheet({ s, lang, open, surah, from, to, marked, onClose, onRange, onToggleMark, onTafsir, reciterId, playing, onListen, onPickReciter }: AyahProps) {
+export function AyahSheet({ s, lang, open, surah, from, to, marked, onClose, onRange, onToggleMark, onSetLastRead, isLastRead, onTafsir, reciterId, playing, onListen, onPickReciter }: AyahProps) {
     const ref = useDialog(open);
     const [shareOpen, setShareOpen] = useState(false);
+    // «تم» over the action he just used, then back to what the action is.
+    const [ack, setAck] = useState(false);
+    useEffect(() => {
+        if (!ack) return undefined;
+        const timer = window.setTimeout(() => setAck(false), 1400);
+        return () => window.clearTimeout(timer);
+    }, [ack]);
+    useEffect(() => setAck(false), [surah, from, to]);
     const name = surah ? SURAHS[surah - 1].name : '';
     const count = surah ? SURAHS[surah - 1].count : 1;
     const verses = surah ? AYAHS[surah - 1] : [];
@@ -165,6 +177,22 @@ export function AyahSheet({ s, lang, open, surah, from, to, marked, onClose, onR
                             </svg>
                         </span>
                         {marked ? s.markRemove : s.markSave}
+                    </button>
+                    <button
+                        type="button"
+                        className={isLastRead ? 'ay-action is-on' : 'ay-action'}
+                        onClick={() => {
+                            onSetLastRead?.();
+                            setAck(true);
+                        }}
+                    >
+                        <span className="ay-action-icon" aria-hidden="true">
+                            <svg viewBox="0 0 20 20" focusable="false">
+                                <path d="M10 5.9C8.4 4.8 6.5 4.3 4 4.3v9c2.5 0 4.4.5 6 1.6 1.6-1.1 3.5-1.6 6-1.6v-9c-2.5 0-4.4.5-6 1.6Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+                                <path d="M10 5.9v9" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                            </svg>
+                        </span>
+                        {ack ? s.holdAck : s.lastReadLabel}
                     </button>
                     <button type="button" className="ay-action" onClick={onTafsir}>
                         <span className="ay-action-icon" aria-hidden="true">

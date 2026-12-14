@@ -2143,7 +2143,7 @@ button.sal-hero-more.is-open svg { transform: rotate(90deg); }
     max-height: 34vh;
     overflow-y: auto;
 }
-.ay-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 16px; }
+.ay-actions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 0 16px; }
 .ay-action { font-size: 12px; }
 .ay-action {
     display: flex;

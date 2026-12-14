@@ -2,8 +2,22 @@ import type { Lang } from './i18n';
 
 const LOCALE: Record<Lang, string> = { ar: 'ar-EG', en: 'en-US' };
 
+// Building a formatter is the expensive part of printing a time, and the phone was building a new
+// one for every clock on the page, on every render. They are made once and kept: there are only a
+// handful of shapes, and each one is fixed to its own zone.
+const FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(locale: string, options: Intl.DateTimeFormatOptions) {
+    const key = `${locale}|${JSON.stringify(options)}`;
+    const kept = FORMATTERS.get(key);
+    if (kept) return kept;
+    const made = new Intl.DateTimeFormat(locale, options);
+    FORMATTERS.set(key, made);
+    return made;
+}
+
 export function clockIn(instant: number, timeZone: string, lang: Lang) {
-    return new Intl.DateTimeFormat(LOCALE[lang], {
+    return formatter(LOCALE[lang], {
         timeZone,
         hour: 'numeric',
         minute: '2-digit',
@@ -12,7 +26,7 @@ export function clockIn(instant: number, timeZone: string, lang: Lang) {
 }
 
 export function dateIn(instant: number, timeZone: string, lang: Lang) {
-    return new Intl.DateTimeFormat(LOCALE[lang], {
+    return formatter(LOCALE[lang], {
         timeZone,
         weekday: 'long',
         day: 'numeric',
@@ -23,7 +37,7 @@ export function dateIn(instant: number, timeZone: string, lang: Lang) {
 
 export function hijriIn(instant: number, timeZone: string, lang: Lang) {
     try {
-        return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-islamic-umalqura' : 'en-US-u-ca-islamic-umalqura', {
+        return formatter(lang === 'ar' ? 'ar-SA-u-ca-islamic-umalqura' : 'en-US-u-ca-islamic-umalqura', {
             timeZone,
             day: 'numeric',
             month: 'long',
@@ -36,7 +50,7 @@ export function hijriIn(instant: number, timeZone: string, lang: Lang) {
 
 export function weekdayShort(instant: number, timeZone: string, lang: Lang) {
     try {
-        return new Intl.DateTimeFormat(LOCALE[lang], { timeZone, weekday: 'short' }).format(new Date(instant));
+        return formatter(LOCALE[lang], { timeZone, weekday: 'short' }).format(new Date(instant));
     } catch {
         return '';
     }

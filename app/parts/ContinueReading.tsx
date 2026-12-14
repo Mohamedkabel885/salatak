@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SURAHS } from '../data/quran';
 import type { Lang, Strings } from '../lib/i18n';
-import { arabicNumber } from './Mushaf';
+import { arabicNumber } from '../lib/arabic';
 
 type Props = {
     s: Strings;

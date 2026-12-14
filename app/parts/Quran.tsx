@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Caption, FileButton, NavLink } from '@instinct/files';
 import { SURAHS } from '../data/quran';
-import { AYAHS, AYAH_PAGE, PAGE_INFO, TOTAL_PAGES, firstPageOfSurah, pageOfAyah } from '../lib/quran';
+import { AYAHS } from '../lib/ayahs';
+import { AYAH_PAGE, PAGE_INFO, TOTAL_PAGES, firstPageOfSurah, pageOfAyah } from '../lib/quran';
 import type { Lang, Strings } from '../lib/i18n';
-import { MushafPage, PageNav, TafsirPanel, arabicNumber } from './Mushaf';
+import { MushafPage, PageNav, TafsirPanel } from './Mushaf';
+import { arabicNumber } from '../lib/arabic';
 import { SurahSheet } from './SurahSheet';
 import { AyahSheet, MarksSheet } from './AyahSheet';
 import { ReciterSheet } from './ReciterSheet';
@@ -196,6 +198,8 @@ type ReaderProps = {
     /** The bar that appears under the page after a long press. */
     holdBar?: React.ReactNode;
     lastRead?: { s: number; a: number } | null;
+    /** Sets the ayah the reading carries on from, from the sheet over a selected ayah. */
+    onSetLastRead?: (surah: number, ayah: number) => void;
 };
 
 export function QuranReader({
@@ -215,6 +219,7 @@ export function QuranReader({
     onClearHold,
     holdBar,
     lastRead,
+    onSetLastRead,
     onLeave,
 }: ReaderProps) {
     const [selected, setSelected] = useState<{ surah: number; ayah: number } | null>(null);
@@ -818,6 +823,10 @@ export function QuranReader({
                 from={tap ? tap.from : 1}
                 to={tap ? tap.to : 1}
                 marked={Boolean(tap && rangeKeys(tap).every((key) => marks.includes(key)))}
+                isLastRead={Boolean(tap && lastRead && lastRead.s === tap.surah && lastRead.a === tap.from)}
+                onSetLastRead={() => {
+                    if (tap) onSetLastRead?.(tap.surah, tap.from);
+                }}
                 onClose={() => {
                     setPicked(tap);
                     setTap(null);

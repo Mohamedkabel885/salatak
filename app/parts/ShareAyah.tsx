@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SURAHS } from '../data/quran';
-import { AYAHS } from '../lib/quran';
+import { AYAHS } from '../lib/ayahs';
 import type { Lang, Strings } from '../lib/i18n';
 import { arabicNumber } from '../lib/arabic';
 
