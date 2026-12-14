@@ -48,7 +48,7 @@ import { clockIn, dateIn, hijriIn, weekdayShort, zoneOffsetHours } from './lib/f
 import { readStored, useStored, writeStored } from './lib/store';
 import { ListenSurah, PlayBar } from './parts/Listen';
 import { IQAMA_CLIPS } from './lib/iqamaClips';
-import { PRE_ADHAN_SOUND } from './lib/preAdhanSound';
+import { PRE_ADHAN_SOUND, preAdhanFile } from './lib/preAdhanSound';
 import { LocationPicker } from './parts/Location';
 import { Qibla } from './parts/Qibla';
 import { FastTracker, Tracker } from './parts/Tracker';
@@ -105,7 +105,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٦٩';
+const APP_VERSION = 'نسخة ١٧٠';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -568,12 +568,23 @@ export function App() {
     // The reminder's own sound: a soft swell, played from the app when the reminder fires. The
     // notification itself stays silent, so the two never sound over each other.
     const wavesRef = useRef<HTMLAudioElement | null>(null);
+    // A real munajat recording, if one has been put in place, otherwise the soft swell.
+    const [preAdhanSrc, setPreAdhanSrc] = useState<string>(PRE_ADHAN_SOUND.file);
+    useEffect(() => {
+        let alive = true;
+        void preAdhanFile().then((file) => {
+            if (alive) setPreAdhanSrc(file);
+        });
+        return () => {
+            alive = false;
+        };
+    }, []);
     const playWaves = () => {
         const el = wavesRef.current;
         if (!el) return;
         try {
             el.currentTime = 0;
-            el.volume = PRE_ADHAN_SOUND.volume;
+            el.volume = preAdhanSrc === PRE_ADHAN_SOUND.clip ? PRE_ADHAN_SOUND.clipVolume : PRE_ADHAN_SOUND.volume;
             const started = el.play();
             if (started && typeof started.catch === 'function') started.catch(() => undefined);
         } catch {
@@ -994,13 +1005,25 @@ export function App() {
     // in the order of the day. «لسه» leaves it unmarked, so it comes back next time.
     const [missedAsk, setMissedAsk] = useState<string[]>([]);
     const missedAsked = useRef(false);
+    // The question is held back while the Quran player is open: a modal over the player is the
+    // wrong moment for it. It waits there and comes the moment he leaves the player.
+    const missedHeld = useRef<string[] | null>(null);
     useEffect(() => {
         if (!logReady || missedAsked.current) return;
-        missedAsked.current = true;
         const marked = log[todayKey] ?? [];
         const passed = PRAYER_KEYS.filter((key) => now >= schedule.instants[key] && !marked.includes(key));
-        if (passed.length) setMissedAsk(passed);
-    }, [logReady, log, todayKey, now, schedule]);
+        if (!passed.length) {
+            missedAsked.current = true;
+            return;
+        }
+        if (path === '/quran/listen') {
+            missedHeld.current = passed;
+            return;
+        }
+        missedAsked.current = true;
+        missedHeld.current = null;
+        setMissedAsk(passed);
+    }, [logReady, log, todayKey, now, schedule, path]);
 
     const answerMissed = (prayed: boolean) => {
         const key = missedAsk[0];
@@ -2693,7 +2716,7 @@ export function App() {
 
 
             <audio ref={iqamaRef} preload="auto" />
-            <audio ref={wavesRef} src={PRE_ADHAN_SOUND.file} preload="auto" />
+            <audio ref={wavesRef} src={preAdhanSrc} preload="auto" />
 
             <audio
                 ref={adhanRef}
