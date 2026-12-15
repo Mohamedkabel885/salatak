@@ -7,7 +7,9 @@ import { MUEZZINS } from './adhan';
 type NativeAlarm = { at: number; label: string; adhan: string; dua?: string };
 
 /** The dua after the adhan. It ships at this path or it does not play at all. */
-export const ADHAN_DUA_FILE = '/audio/adhan-dua.mp3';
+// No leading slash: the service reads a bare path straight out of the APK's assets, which is the
+// path it has always handled. A slash would send it looking for a file on the disk instead.
+export const ADHAN_DUA_FILE = 'audio/adhan-dua.mp3';
 
 type SalatakPlugin = {
     schedule: (options: { alarms: NativeAlarm[] }) => Promise<void>;

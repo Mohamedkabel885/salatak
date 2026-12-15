@@ -106,7 +106,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٧٧';
+const APP_VERSION = 'نسخة ١٧٨';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -242,7 +242,7 @@ export function App() {
     const [muezzinId, setMuezzinId, muezzinSaved] = useStored('adhan.voice.v1', 'mishary');
     // The dua after the adhan is its own sound and its own switch: it plays only when a real clip
     // ships with the build, and only if he wants it.
-    const [adhanDua, setAdhanDua] = useStored('adhan.dua.v1', false);
+    const [adhanDua, setAdhanDua] = useStored('adhan.dua.v1', true);
     const [adhanVol, setAdhanVol] = useStored('adhan.vol.v1', 0.8);
     const [alertMode, setAlertMode] = useStored('alert.mode.v1', 'adhan' as 'adhan' | 'tone');
     const [iqama, setIqama, iqamaSaved] = useStored('iqama.v1', { on: false, min: 5 });
@@ -302,6 +302,10 @@ export function App() {
     const [holdAyah, setHoldAyah] = useState<{ surah: number; ayah: number } | null>(null);
     const [lastRead, setLastRead] = useStored<{ s: number; a: number } | null>('lastRead.v1', null);
     const adhanRef = useRef<HTMLAudioElement | null>(null);
+    // The dua the reader sent, played by itself the moment the adhan ends. The adhan's own end
+    // handler hands over to this one, so stopping the adhan never starts the dua.
+    const duaRef = useRef<HTMLAudioElement | null>(null);
+    const duaPlaying = useRef(false);
 
     const [catId, setCatId] = useState('sabah');
     const [soundTest, setSoundTest] = useState<'idle' | 'trying' | 'ok' | 'no'>('idle');
@@ -1212,9 +1216,37 @@ export function App() {
         if (el) el.volume = Math.max(0, Math.min(1, adhanVol));
     }, [adhanVol, muezzinId]);
 
+    const playDuaAfterAdhan = () => {
+        const el = duaRef.current;
+        if (!el) {
+            duaPlaying.current = false;
+            setAdhanPlaying(false);
+            releaseVolumeKeys();
+            return;
+        }
+        el.volume = Math.max(0, Math.min(1, adhanVol));
+        try {
+            el.currentTime = 0;
+        } catch {
+            // a stream that is not seekable yet
+        }
+        duaPlaying.current = true;
+        const started = el.play();
+        if (started && typeof started.catch === 'function') {
+            started.catch(() => {
+                duaPlaying.current = false;
+                setAdhanPlaying(false);
+                releaseVolumeKeys();
+            });
+        }
+    };
+
     const stopAdhan = () => {
+        duaPlaying.current = false;
         const el = adhanRef.current;
         if (el) el.pause();
+        const dua = duaRef.current;
+        if (dua) dua.pause();
         setAdhanPlaying(false);
         releaseVolumeKeys();
     };
@@ -1223,8 +1255,11 @@ export function App() {
     useEffect(
         () =>
             onVolumeKey(() => {
+                duaPlaying.current = false;
                 const el = adhanRef.current;
                 if (el) el.pause();
+                const dua = duaRef.current;
+                if (dua) dua.pause();
                 setAdhanPlaying(false);
                 releaseVolumeKeys();
             }),
@@ -2737,6 +2772,17 @@ export function App() {
             <audio ref={iqamaRef} preload="auto" />
             <audio ref={wavesRef} src={preAdhanSrc} preload="auto" />
 
+            <audio ref={duaRef} src="/audio/adhan-dua.mp3" preload="none" onEnded={() => {
+                duaPlaying.current = false;
+                setAdhanPlaying(false);
+                releaseVolumeKeys();
+            }} onPause={() => {
+                if (!duaPlaying.current) return;
+                duaPlaying.current = false;
+                setAdhanPlaying(false);
+                releaseVolumeKeys();
+            }} />
+
             <audio
                 ref={adhanRef}
                 src={muezzinOf(muezzinId).file}
@@ -2746,10 +2792,17 @@ export function App() {
                     setAdhanPlaying(true);
                 }}
                 onEnded={() => {
+                    // The adhan ran to its end: the dua follows on its own, on the same volume and
+                    // with the same stop button still up.
+                    if (adhanDua) {
+                        playDuaAfterAdhan();
+                        return;
+                    }
                     setAdhanPlaying(false);
                     releaseVolumeKeys();
                 }}
                 onPause={() => {
+                    if (duaPlaying.current) return;
                     setAdhanPlaying(false);
                     releaseVolumeKeys();
                 }}
