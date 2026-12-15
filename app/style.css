@@ -976,6 +976,22 @@ body { background: var(--ds-page); }
 :root[data-theme='dark'] .ms-page {
     box-shadow: none;
 }
+.ms-head-end { display: inline-flex; align-items: center; gap: 6px; }
+/* The search sits in the page head: the reader's bar is hidden while he is reading, and a
+   control he cannot see is not a control. */
+.ms-search-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--ds-hairline);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ds-ink-soft);
+}
+.ms-search-btn svg { width: 14px; height: 14px; }
+.ms-search-btn:active { background: var(--ds-wash); }
 .ms-head {
     display: flex;
     align-items: baseline;

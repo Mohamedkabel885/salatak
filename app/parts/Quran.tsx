@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {useEffect, useMemo, useRef, useState, useCallback} from 'react';
 import { Caption, FileButton, NavLink } from '@instinct/files';
 import { SURAHS } from '../data/quran';
 import { AYAHS } from '../lib/ayahs';
@@ -68,6 +68,7 @@ export function QuranReader({
     const [sheet, setSheet] = useState(false);
     // The ayah search has its own button in the reader's bar; the header opens the list alone.
     const [searchSheet, setSearchSheet] = useState(false);
+    const openSearch = useCallback(() => setSearchSheet(true), []);
     const [marksOpen, setMarksOpen] = useState(false);
     const [tap, setTap] = useState<{ surah: number; from: number; to: number } | null>(null);
     // The ayah he picked keeps its band after the sheet closes, so the selection stays visible
@@ -628,6 +629,7 @@ export function QuranReader({
                                         onHold={openAyah}
                                         onClear={clearMark}
                                         onIndex={() => setSheet(true)}
+                                        onSearch={openSearch}
                                     />
                                 </div>
                             );
