@@ -107,7 +107,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٨٨';
+const APP_VERSION = 'نسخة ١٩٠';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = {
@@ -1019,8 +1019,19 @@ export function App() {
     // fetches it straight away, so the panel is never a dead end.
     useEffect(() => {
         if (path !== '/quran/read' || tafsir || tafsirBusy) return undefined;
-        const id = window.setTimeout(loadTafsir, 4000);
-        return () => window.clearTimeout(id);
+        // Sooner than it used to be, and on an idle slot: the first tap on «تفسير» used to wait
+        // for a two and a half megabyte chunk that had not started downloading yet.
+        const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+            .requestIdleCallback;
+        let handle = 0;
+        const go = () => loadTafsir();
+        if (idle) handle = idle(go, { timeout: 1500 });
+        else handle = window.setTimeout(go, 700);
+        return () => {
+            const cancel = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+            if (idle && cancel) cancel(handle);
+            else window.clearTimeout(handle);
+        };
     }, [path, tafsir, tafsirBusy]);
 
     // The prayers that came in today and are not marked: asked one at a time when the app opens,

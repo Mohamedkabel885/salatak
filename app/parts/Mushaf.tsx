@@ -268,14 +268,12 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
     // A page whose size is already known at this width is drawn without the measuring copy.
     const needProbe = widthDirty || !ready || !lastAvail || !fitSizes.has(fitKey(page, lastAvail));
 
-    // Holding an ayah opens its options, and a plain tap does nothing at all, the same as the
-    // ayah-by-ayah list. A phone fires its click when the finger lifts, after the hold already
-    // opened the sheet, so the press that opened it has to swallow that click.
+    // A quarter of a second of holding opens the ayah's options. Long enough that a tap is still a
+    // tap, short enough that it does not feel like a wait. One number on purpose: the wrapper keeps
+    // the same one in MainActivity.HOLD_MS, and the two change together.
     const holdRef = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
-    // A finger never stays perfectly still for two seconds. The press keeps its word while it drifts
-    // a few pixels and only becomes a scroll when it travels; without that the phone cancelled the
-    // hold the moment the finger left the little box of the word, which is why nothing ever opened
-    // on the device while it opened every time in a browser driven by script.
+    // A finger never stays perfectly still. The press keeps its word while it drifts a few pixels
+    // and only becomes a scroll when it travels.
     const holdAt = useRef<{ x: number; y: number; id: number } | null>(null);
     const HOLD_SLIP = 16;
 
@@ -301,10 +299,7 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
 
     useEffect(() => clearHold, []);
 
-    // Just under half a second: long enough that a tap is not a hold, short enough that the sheet
-    // does not feel like a wait. It is one constant on purpose: the wrapper keeps the same number
-    // in MainActivity.HOLD_MS, and the two change together.
-    const HOLD_MS = 430;
+    const HOLD_MS = 250;
     const startHold = (surah: number, ayah: number, event?: React.PointerEvent) => {
         clearHold();
         holdRef.current.fired = false;
@@ -329,14 +324,15 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
         }, HOLD_MS);
     };
 
+
     const tapAyah = () => {
-        // The click that follows a hold belongs to that hold, however long he kept his
-        // finger down; the next press resets the flag, so no later tap is ever swallowed.
+        // The click that follows a hold belongs to that hold, however long he kept his finger
+        // down; the next press resets the flag, so no later tap is ever swallowed.
         if (holdRef.current.fired) {
             holdRef.current.fired = false;
             return;
         }
-        // A short tap does not open anything: it puts the selection away, on the ayah or off it.
+        // A short tap puts the selection away, on the ayah or off it.
         onClear?.();
     };
 

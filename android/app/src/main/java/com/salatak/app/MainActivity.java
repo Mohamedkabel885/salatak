@@ -6,8 +6,6 @@ import android.app.Activity;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Window;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.ValueCallback;
@@ -60,11 +58,9 @@ public class MainActivity extends BridgeActivity {
                 }
                 // The WebView's own long press proves the finger has been still for its timeout, so
                 // this is a second way into the same panel when the touch stream never reached the
-                // activity at all. The rest of the second is waited out here.
+                // activity at all. The rest of the hold is waited out here.
                 holdHandler.removeCallbacks(holdFire);
                 holdArmed = true;
-                // The long press has already waited its own timeout; only the rest of the half
-                // second is waited here.
                 holdHandler.postDelayed(holdFire, Math.max(0, HOLD_MS - 500));
                 return true;
             }
@@ -75,13 +71,13 @@ public class MainActivity extends BridgeActivity {
     // the ayah panel, and the sideways drag that turns the page. Neither depends on the page hearing
     // the gesture: the WebView takes a drag for a scroll and starts its own long press at about half
     // a second, and either one takes the touch stream away from the page before it can finish.
-    private final Handler holdHandler = new Handler(Looper.getMainLooper());
     // A sheet is open: the page's own dialog stops the page, but the touches measured here would
-    // still turn pages and open the panel behind it, so nothing is measured while it is up.
+    // still turn pages behind it, so nothing is measured while it is up.
     private boolean modalOpen;
-    // Just under half a second, the same number as HOLD_MS in parts/Mushaf.tsx. The two change
-    // together.
-    private static final long HOLD_MS = 430;
+    private final Handler holdHandler = new Handler(Looper.getMainLooper());
+    // A quarter of a second of holding opens the ayah panel. It is the same number as HOLD_MS in
+    // parts/Mushaf.tsx, and the two change together.
+    private static final long HOLD_MS = 250;
     private static final float HOLD_SLIP_DP = 28f;
     private static final float TURN_SLIP_DP = 8f;
 
@@ -114,6 +110,7 @@ public class MainActivity extends BridgeActivity {
         }
         web.evaluateJavascript(script, back);
     }
+
 
     private final Runnable holdFire = new Runnable() {
         @Override
@@ -254,7 +251,7 @@ public class MainActivity extends BridgeActivity {
         }
         modalOpen = open;
         if (open) {
-            // A sheet opening cancels whatever press was in flight.
+            // A sheet opening cancels whatever press or turn was in flight.
             holdHandler.removeCallbacks(holdFire);
             holdArmed = false;
             dragging = false;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SURAHS } from '../data/quran';
 import { AYAHS } from '../lib/ayahs';
 import { pageOfAyah } from '../lib/quran';
@@ -30,7 +30,9 @@ type AyahProps = {
 
 function useDialog(open: boolean) {
     const ref = useRef<HTMLDialogElement>(null);
-    useEffect(() => {
+    // Layout, not effect: the sheet is put on the screen in the same frame as the tap that asked
+    // for it. As an effect it waited for the frame after, which on a slow phone is a visible beat.
+    useLayoutEffect(() => {
         const el = ref.current;
         if (!el) return;
         if (open && !el.open) el.showModal();

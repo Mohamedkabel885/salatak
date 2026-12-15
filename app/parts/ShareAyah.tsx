@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SURAHS } from '../data/quran';
 import { AYAHS } from '../lib/ayahs';
 import type { Lang, Strings } from '../lib/i18n';
@@ -72,7 +72,7 @@ export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
     const [showText, setShowText] = useState(false);
     const textRef = useRef<HTMLParagraphElement | null>(null);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const el = ref.current;
         if (!el) return;
         if (open && !el.open) el.showModal();

@@ -306,7 +306,9 @@ export function QuranReader({
         if (!d || !d.live) return;
         const live = liveRef.current;
         const lower = sideOf(d.dir);
-        const easing = 'transform 260ms cubic-bezier(0.25, 0, 0.2, 1)';
+        // 180 ms, not 260: the same curve, the same slide, less time spent waiting for a page he
+        // has already asked for. Nothing else about the turn changes.
+        const easing = 'transform 180ms cubic-bezier(0.25, 0, 0.2, 1)';
         const p = commit ? 1 : 0;
         if (live) {
             live.style.transition = easing;
@@ -317,6 +319,12 @@ export function QuranReader({
             lower.style.transition = easing;
             lower.style.transform = `translate3d(${(d.dir * p - d.dir) * 100}%, 0, 0)`;
         }
+        // The new page is handed to React on the next frame, while the slide is still covering
+        // the screen: it draws under the moving layer instead of after it, so the turn ends on a
+        // page that is already there.
+        if (commit) {
+            window.requestAnimationFrame(() => onPage(d.page));
+        }
         turnTimer.current = window.setTimeout(() => {
             turnTimer.current = null;
             setDragging(false);
@@ -325,11 +333,8 @@ export function QuranReader({
                 setUnder(null);
                 return;
             }
-            // The page number changes here and not before: until the turn finishes he is still on
-            // the page he was reading. The page that has just landed is left painted underneath
-            // until the fresh one has had two frames to draw itself, so there is never a frame of
-            // nothing between them.
-            onPage(d.page);
+            // The page that has just landed is left painted underneath until the fresh one has had
+            // two frames to draw itself, so there is never a frame of nothing between them.
             window.requestAnimationFrame(() => {
                 window.requestAnimationFrame(() => {
                     clearPaint();
