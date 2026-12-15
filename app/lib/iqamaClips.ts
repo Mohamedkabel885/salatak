@@ -5,10 +5,14 @@
 // with no clip plays the app's own short chime instead, so the iqama is never silent by accident.
 export type IqamaClip = { file: string; line: string };
 
+// One recording for all five: «قد قامت الصلاة». The same file is named by every prayer, so the
+// callout says the same thing whenever it comes.
+const QAD_QAMAT = { file: '/audio/iqama/qad-qamat.mp3', line: 'قد قامت الصلاة' };
+
 export const IQAMA_CLIPS: Record<string, IqamaClip | null> = {
-    fajr: { file: '/audio/iqama/fajr.mp3', line: 'اقتربت صلاة الفجر' },
-    dhuhr: { file: '/audio/iqama/dhuhr.mp3', line: 'اقتربت صلاة الظهر' },
-    asr: { file: '/audio/iqama/asr.mp3', line: 'اقتربت صلاة العصر' },
-    maghrib: { file: '/audio/iqama/maghrib.mp3', line: 'اقتربت صلاة المغرب' },
-    isha: { file: '/audio/iqama/isha.mp3', line: 'اقتربت صلاة العشاء' },
+    fajr: QAD_QAMAT,
+    dhuhr: QAD_QAMAT,
+    asr: QAD_QAMAT,
+    maghrib: QAD_QAMAT,
+    isha: QAD_QAMAT,
 };

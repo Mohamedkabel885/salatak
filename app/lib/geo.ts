@@ -1,6 +1,8 @@
 export type Area = { ar: string; en: string; lat: number; lng: number };
 export type City = { ar: string; en: string; lat: number; lng: number; tz: string; areas: Area[] };
-export type Country = { ar: string; en: string; cities: City[] };
+// `level` names what the second list holds: governorates in Egypt, cities elsewhere. The picker
+// stops there, so this is the last choice he makes and its coordinates are the ones used.
+export type Country = { ar: string; en: string; cities: City[]; level?: 'governorate' | 'city' };
 
 export const a = (ar: string, en: string, lat: number, lng: number): Area => ({ ar, en, lat, lng });
 export const c = (ar: string, en: string, lat: number, lng: number, tz: string, areas: Area[] = []): City => ({
@@ -11,7 +13,12 @@ export const c = (ar: string, en: string, lat: number, lng: number, tz: string, 
     tz,
     areas,
 });
-export const k = (ar: string, en: string, cities: City[]): Country => ({ ar, en, cities });
+export const k = (ar: string, en: string, cities: City[], level: 'governorate' | 'city' = 'city'): Country => ({
+    ar,
+    en,
+    cities,
+    level,
+});
 
 /** The places offered inside a city: its own neighbourhoods, or the city itself. */
 export function areasOf(city: City): Area[] {

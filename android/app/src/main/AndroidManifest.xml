@@ -69,6 +69,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- «استخدم موقعي الحالي» needs both: the coarse fix for the city, the fine one when the
+         phone is willing to give it. The WebView asks at runtime, the manifest only declares. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- The adhan and the reminders are the reason this wrapper exists: exact alarms, a
          foreground service that keeps the sound alive, and the notification that carries them. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

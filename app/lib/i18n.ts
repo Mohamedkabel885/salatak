@@ -29,8 +29,9 @@ export type Strings = {
     midnightNote: string;
     placeHeading: string;
     country: string;
+    // The middle list is governorates and the last one is cities; the names say which is which.
+    governorate: string;
     city: string;
-    area: string;
     search: string;
     myLocation: string;
     locating: string;
@@ -39,6 +40,11 @@ export type Strings = {
     autoChange: string;
     autoGps: string;
     locationFailed: string;
+    locationDenied: string;
+    locationTimeout: string;
+    locationUnavailable: string;
+    locationUnsupported: string;
+    tryAgain: string;
     timesIn: string;
     deviceTime: string;
     methodHeading: string;
@@ -271,6 +277,9 @@ export type Strings = {
     surahPrefix: string;
     remindHeading: string;
     remindOn: string;
+    preAdhanSoundLabel: string;
+    preAdhanWudu: string;
+    preAdhanIstiftah: string;
     remindWhen: string;
     remindEach: string;
     remindLead: string;
@@ -314,8 +323,7 @@ export type Strings = {
     iqamaNow: string;
     iqamaIn: string;
     iqamaBody: string;
-    preAdhanLabel: string;
-    preAdhanFor: string;
+    onWord: string;
     preAdhanHint: string;
     preAdhanMute: string;
     noticeHide: string;
@@ -452,8 +460,8 @@ export const STRINGS: Record<Lang, Strings> = {
         midnightNote: 'بين المغرب وفجر بكرة',
         placeHeading: 'المكان',
         country: 'الدولة',
+        governorate: 'المحافظة',
         city: 'المدينة',
-        area: 'المحافظة',
         search: 'دوّر على اسم',
         myLocation: 'استخدم موقعي الحالي',
         locating: 'بندوّر على موقعك...',
@@ -461,7 +469,12 @@ export const STRINGS: Record<Lang, Strings> = {
         autoFailed: 'اختار مدينتك.',
         autoChange: 'غيّر المدينة',
         autoGps: 'المواقيت على موقعك الحالي',
-        locationFailed: 'المتصفح ما سمحش بالوصول لموقعك. اختار مدينتك من القائمة.',
+        locationFailed: 'معرفناش نجيب موقعك. جرّب تاني.',
+        locationDenied: 'المتصفح رافض إذن الموقع. افتح إعدادات الموقع في المتصفح واسمح بالوصول، وبعدين جرّب تاني.',
+        locationTimeout: 'تحديد الموقع اتأخر عن الوقت المسموح. جرّب تاني.',
+        locationUnavailable: 'المتصفح مش قادر يحدد موقعك دلوقتي. جرّب تاني.',
+        locationUnsupported: 'المتصفح ده مش بيدعم تحديد الموقع. اختار مدينتك من القائمة.',
+        tryAgain: 'جرّب تاني',
         timesIn: 'الأوقات بتوقيت',
         deviceTime: 'ساعة المدينة دلوقتي',
         methodHeading: 'طريقة الحساب',
@@ -692,6 +705,9 @@ export const STRINGS: Record<Lang, Strings> = {
         quranSourceNote: 'النص العثماني من مشروع تنزيل (tanzil.net)، والتفسير الميسر لمجمع الملك فهد لطباعة المصحف الشريف. الخط Amiri Quran برخصة OFL. صور القراء من ويكيميديا كومنز، رخصة CC BY-SA 3.0.',
         remindHeading: 'تنبيه قبل الصلاة',
         remindOn: 'نبّهني قبل كل صلاة',
+        preAdhanSoundLabel: 'صوت التنبيه',
+        preAdhanWudu: 'دعاء بعد الوضوء',
+        preAdhanIstiftah: 'دعاء الاستفتاح',
         remindWhen: 'قبل الصلاة بربع ساعة',
         remindEach: 'لكل صلاة لوحدها',
         remindLead: 'قبل الصلاة بـ',
@@ -735,8 +751,7 @@ export const STRINGS: Record<Lang, Strings> = {
         iqamaNow: 'الإقامة',
         iqamaIn: 'باقي',
         iqamaBody: 'الإقامة دلوقتي.',
-        preAdhanLabel: 'الاستعداد للإقامة',
-        preAdhanFor: 'للأذان',
+        onWord: 'على',
         preAdhanHint: 'قبل الأذان · بيشتغل والتطبيق مفتوح',
         preAdhanMute: 'إسكات',
         noticeHide: 'إخفاء',
@@ -885,8 +900,8 @@ export const STRINGS: Record<Lang, Strings> = {
         midnightNote: 'Between Maghrib and tomorrow’s Fajr',
         placeHeading: 'Place',
         country: 'Country',
+        governorate: 'Governorate',
         city: 'City',
-        area: 'Governorate',
         search: 'Search a name',
         myLocation: 'Use my current location',
         locating: 'Finding your location…',
@@ -894,7 +909,12 @@ export const STRINGS: Record<Lang, Strings> = {
         autoFailed: 'Could not work out your location, so pick your city to get the right times.',
         autoChange: 'Change city',
         autoGps: 'Times are set for where you are now',
-        locationFailed: 'The browser did not allow location access. Pick your city from the list.',
+        locationFailed: 'Could not get your location. Try again.',
+        locationDenied: 'The browser is refusing location access. Allow it for this site in the browser settings, then try again.',
+        locationTimeout: 'Finding your location took too long. Try again.',
+        locationUnavailable: 'The browser cannot find your location right now. Try again.',
+        locationUnsupported: 'This browser cannot use your location. Pick your city from the list.',
+        tryAgain: 'Try again',
         timesIn: 'Times in',
         deviceTime: 'Local time there',
         methodHeading: 'Calculation',
@@ -1126,6 +1146,9 @@ export const STRINGS: Record<Lang, Strings> = {
         quranSourceNote: 'Uthmani text from the Tanzil project (tanzil.net); tafsir al-Muyassar by the King Fahd Quran Printing Complex. Typeface: Amiri Quran, OFL licensed. Reciter portraits from Wikimedia Commons, CC BY-SA 3.0.',
         remindHeading: 'Prayer reminder',
         remindOn: 'Remind me before each prayer',
+        preAdhanSoundLabel: 'Reminder sound',
+        preAdhanWudu: 'Dua after wudu',
+        preAdhanIstiftah: 'Opening dua',
         remindWhen: '15 minutes before',
         remindEach: 'Each prayer on its own',
         remindLead: 'Before the prayer by',
@@ -1169,8 +1192,7 @@ export const STRINGS: Record<Lang, Strings> = {
         iqamaNow: 'Iqama',
         iqamaIn: 'In',
         iqamaBody: 'The iqama is now.',
-        preAdhanLabel: 'Iqama readiness',
-        preAdhanFor: 'to the adhan',
+        onWord: 'until',
         preAdhanHint: 'Before the adhan · works while the app is open',
         preAdhanMute: 'Silence',
         noticeHide: 'Hide',

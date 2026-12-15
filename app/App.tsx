@@ -48,7 +48,6 @@ import { clockIn, dateIn, hijriIn, weekdayShort, zoneOffsetHours } from './lib/f
 import { readStored, useStored, writeStored } from './lib/store';
 import { ListenSurah, PlayBar } from './parts/Listen';
 import { IQAMA_CLIPS } from './lib/iqamaClips';
-import { PRE_ADHAN_SOUND, preAdhanFile } from './lib/preAdhanSound';
 import { LocationPicker } from './parts/Location';
 import { Qibla } from './parts/Qibla';
 import { FastTracker, Tracker } from './parts/Tracker';
@@ -64,6 +63,7 @@ import {
     setNativeModal,
     setNativeSurface,
 } from './lib/nativeAlarms';
+import { PRE_ADHAN_TONE_VOLUME, preAdhanToneFile, type PreAdhanTone } from './lib/preAdhanSound';
 import { checkForUpdate, installUpdate, updateAvailable } from './lib/updates';
 import { Wird, type WirdCell } from './parts/Wird';
 import { TASBIH_TARGETS, type TasbihState } from './parts/Tasbih';
@@ -106,7 +106,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٧٨';
+const APP_VERSION = 'نسخة ١٧٩';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -275,15 +275,11 @@ export function App() {
         };
     }, []);
 
-    // The readiness reminder before the adhan: on by default and fifteen minutes early. `per`
-    // keeps a switch per prayer so one prayer can be left out without losing the lead time.
-    const [preAdhan, setPreAdhan] = useStored('preAdhan.v1', { on: true, min: 15, per: {} as Record<string, boolean> });
     const [offsets, setOffsets] = useStored('offset.v1', {} as Record<string, number>);
     const [adhanBlocked, setAdhanBlocked] = useState(false);
     const [adhanPlaying, setAdhanPlaying] = useState(false);
     const [remindOn, setRemindOn] = useStored('remind.on.v1', true);
     const [remindEach, setRemindEach] = useStored('remind.each.v1', {} as Record<string, { on: boolean; lead: number }>);
-    const [reminder, setReminder] = useState<{ key: PrayerKey; at: number } | null>(null);
     // Reminders that are not one of the five prayers: adhkar, Duha, the night prayer.
     const [extraRem, setExtraRem] = useStored('extra.rem.v1', {
         morning: { on: false, time: '06:30' },
@@ -343,6 +339,8 @@ export function App() {
     const [tafsirBusy, setTafsirBusy] = useState(false);
     const [gps, setGps] = useState<{ lat: number; lng: number; name: string } | null>(null);
     const [geo, setGeo] = useState<'idle' | 'asking' | 'failed'>('idle');
+    // Why the last attempt failed: a refused permission, a slow fix, or no support at all.
+    const [geoReason, setGeoReason] = useState<'denied' | 'timeout' | 'unavailable' | 'unsupported' | null>(null);
     // How the place was worked out: kept on the device so the reader's own pick wins next time.
     const [auto, setAuto, autoSaved] = useStored('place.auto.v1', {
         manual: false,
@@ -573,26 +571,19 @@ export function App() {
         playChime();
     };
 
-    // The reminder's own sound: a soft swell, played from the app when the reminder fires. The
-    // notification itself stays silent, so the two never sound over each other.
+    // The reminder's own sound: the dua he chose. It is the sound of the one reminder; the
+    // notification that comes with it is silent.
     const wavesRef = useRef<HTMLAudioElement | null>(null);
-    // A real munajat recording, if one has been put in place, otherwise the soft swell.
-    const [preAdhanSrc, setPreAdhanSrc] = useState<string>(PRE_ADHAN_SOUND.file);
-    useEffect(() => {
-        let alive = true;
-        void preAdhanFile().then((file) => {
-            if (alive) setPreAdhanSrc(file);
-        });
-        return () => {
-            alive = false;
-        };
-    }, []);
+    // Which dua the reminder plays: the one he chose, and nothing else. No file takes over on its
+    // own, whatever is sitting in the assets.
+    const [preAdhanTone, setPreAdhanTone] = useStored('preAdhanTone.v1', 'wudu' as PreAdhanTone);
+    const preAdhanSrc = preAdhanToneFile(preAdhanTone);
     const playWaves = () => {
         const el = wavesRef.current;
         if (!el) return;
         try {
             el.currentTime = 0;
-            el.volume = preAdhanSrc === PRE_ADHAN_SOUND.clip ? PRE_ADHAN_SOUND.clipVolume : PRE_ADHAN_SOUND.volume;
+            el.volume = PRE_ADHAN_TONE_VOLUME;
             const started = el.play();
             if (started && typeof started.catch === 'function') started.catch(() => undefined);
         } catch {
@@ -645,9 +636,9 @@ export function App() {
         });
     }, [now, schedule, todayKey, adhanOn, alertMode, muezzinId, adhanReady]);
 
-    // A reminder before each prayer: a callout on the page and, when the reader has already
-    // touched the page once, the same soft chime the prayer alert uses. Each prayer carries its
-    // own switch and lead time; a prayer he never touched follows the one-switch setting below.
+    // The one reminder before each prayer: its own sound, the callout on the page, and a quiet
+    // notification with the same words. Each prayer carries its own switch and lead time; a prayer
+    // he never touched follows the one-switch setting.
     const firedRemind = useRef<Set<string>>(new Set());
     useEffect(() => {
         PRAYER_KEYS.forEach((key) => {
@@ -657,8 +648,8 @@ export function App() {
             const id = `r-${todayKey}-${key}`;
             if (now >= at && now < at + 120000 && !firedRemind.current.has(id)) {
                 firedRemind.current.add(id);
-                setReminder({ key, at: schedule.instants[key] });
-                playChime();
+                showRemindNote(key, cfg.lead);
+                playWaves();
             }
         });
     }, [now, schedule, todayKey, remindOn, remindEach]);
@@ -721,12 +712,14 @@ export function App() {
             const at = schedule.instants[key];
             const list = [{ at, label: prayerLabel(key), adhan, dua }];
             if (cfg.on && cfg.lead > 0) {
-                list.push({ at: at - cfg.lead * 60000, label: `${prayerLabel(key)}`, adhan: '', dua: '' });
+                // The reminder the phone posts on its own, in the same words the page uses.
+                const text = `${t.iqamaIn} ${lang === 'ar' ? arabicNumber(cfg.lead) : cfg.lead} ${t.minWord} ${t.onWord} ${prayerLabel(key)}`;
+                list.push({ at: at - cfg.lead * 60000, label: prayerLabel(key), adhan: '', dua: '', text });
             }
             return list;
         });
         scheduleNativeAlarms(alarms);
-    }, [schedule, remindOn, remindEach, adhanOn, alertMode, muezzinId, adhanDua]);
+    }, [schedule, remindOn, remindEach, adhanOn, alertMode, muezzinId, adhanDua, lang, t]);
 
     // The wird nudge: once a day, at the time he set, while the page is open.
     const firedWird = useRef('');
@@ -788,11 +781,8 @@ export function App() {
         return null;
     }, [iqama, schedule, now, todayKey, mutedIqama, hiddenIqama]);
 
-    // The pre-adhan reminder, `min` minutes early, once per prayer per day, inside the same
-    // two-minute window the iqama uses. It is seen, never heard: nothing at all is played before
-    // the adhan, so the callout on screen and the notification are the whole reminder. It only
-    // exists while the app is open, which is what its hint says.
-    const firedPreAdhan = useRef<Set<string>>(new Set());
+    // The one reminder before the prayer: the callout on the page and a quiet notification, from
+    // the same per-prayer switches. Silence and hide act on this notice alone.
     const [mutedPre, setMutedPre] = useState<string | null>(null);
     // Hidden takes the notice off the page without silencing it; silenced stops it for the day.
     const [hiddenPre, setHiddenPre] = useState<string | null>(null);
@@ -807,17 +797,16 @@ export function App() {
         }
     };
 
-    const showPreAdhanNote = (key: PrayerKey) => {
+    // The reminder's notification: the same words as the callout, and no sound of its own.
+    const showRemindNote = (key: PrayerKey, lead: number) => {
         try {
             if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-            const body = `${t.iqamaIn} ${lang === 'ar' ? arabicNumber(preAdhan.min) : preAdhan.min} ${t.preAdhanFor}`;
-            // silent: nothing is played before the adhan, so the notification stays quiet and the
-            // callout on screen is the reminder.
-            const options: NotificationOptions = { body, silent: true, tag: `pre-adhan-${key}`, icon: '/icons/icon-192.png' };
+            const body = `${t.iqamaIn} ${lang === 'ar' ? arabicNumber(lead) : lead} ${t.minWord} ${t.onWord} ${prayerLabel(key)}`;
+            const options: NotificationOptions = { body, silent: true, tag: `remind-${key}`, icon: '/icons/icon-192.png' };
             if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.ready.then((reg) => reg.showNotification(t.preAdhanLabel, options)).catch(() => undefined);
+                navigator.serviceWorker.ready.then((reg) => reg.showNotification(t.remindTitle, options)).catch(() => undefined);
             } else {
-                new Notification(t.preAdhanLabel, options);
+                new Notification(t.remindTitle, options);
             }
         } catch {
             // no notification surface here; the callout in the app is still the reminder
@@ -827,31 +816,18 @@ export function App() {
     // On the mushaf the notice carries two actions, «إخفاء» and «إسكات»; everywhere else «إسكات»
     // alone. The same shape is used by the adhan notice itself.
     const inMushaf = path === '/quran/read';
-    useEffect(() => {
-        if (!preAdhan.on || !preAdhan.min) return;
-        PRAYER_KEYS.forEach((key) => {
-            if (preAdhan.per && preAdhan.per[key] === false) return;
-            const at = schedule.instants[key] - preAdhan.min * 60000;
-            const id = `p-${todayKey}-${key}`;
-            if (now >= at && now < at + 120000 && !firedPreAdhan.current.has(id)) {
-                firedPreAdhan.current.add(id);
-                playWaves();
-                showPreAdhanNote(key);
-            }
-        });
-    }, [now, schedule, todayKey, preAdhan]);
 
-    const preAdhanLeft = useMemo(() => {
-        if (!preAdhan.on || !preAdhan.min) return null;
+    const remindLeft = useMemo(() => {
         for (const key of PRAYER_KEYS) {
-            if (preAdhan.per && preAdhan.per[key] === false) continue;
-            const at = schedule.instants[key] - preAdhan.min * 60000;
+            const cfg = remindEach[key] ?? { on: remindOn, lead: 15 };
+            if (!cfg.on || !cfg.lead) continue;
+            const at = schedule.instants[key] - cfg.lead * 60000;
             const end = schedule.instants[key];
             const tag = `${todayKey}-${key}`;
             if (now >= at && now < end && mutedPre !== tag && hiddenPre !== tag) return { key, end, left: end - now };
         }
         return null;
-    }, [preAdhan, schedule, now, todayKey, mutedPre, hiddenPre]);
+    }, [remindEach, remindOn, schedule, now, todayKey, mutedPre, hiddenPre]);
 
     const noticeActions = (silence: () => void, hide: () => void) => (
         <div className="sal-callout-actions">
@@ -878,7 +854,6 @@ export function App() {
     // so a change of place, method or asr clears anything pending.
     useEffect(() => {
         setAlert(null);
-        setReminder(null);
     }, [methodId, asrId, sel.countryId, sel.cityId, sel.areaId]);
 
     const maghrib = schedule.instants.maghrib;
@@ -1269,9 +1244,11 @@ export function App() {
     const askLocation = () => {
         if (!navigator.geolocation) {
             setGeo('failed');
+            setGeoReason('unsupported');
             return;
         }
         setGeo('asking');
+        setGeoReason(null);
         navigator.geolocation.getCurrentPosition(
             (position) => {
                 const lat = position.coords.latitude;
@@ -1282,8 +1259,15 @@ export function App() {
                 setDetect('gps');
                 setAuto({ manual: true, source: 'gps', city: near.city.ar });
                 setGeo('idle');
+                setGeoReason(null);
             },
-            () => setGeo('failed'),
+            (error) => {
+                // Say why, and keep a way to try again. A refused permission is not the same as a
+                // slow fix, and the reader is told which one he is looking at.
+                const code = error && typeof error.code === 'number' ? error.code : 0;
+                setGeo('failed');
+                setGeoReason(code === 1 ? 'denied' : code === 3 ? 'timeout' : 'unavailable');
+            },
             { enableHighAccuracy: false, timeout: 9000, maximumAge: 600000 },
         );
     };
@@ -2234,6 +2218,8 @@ export function App() {
                 onUseLocation={askLocation}
                 locating={geo === 'asking'}
                 locationFailed={geo === 'failed'}
+                locationReason={geoReason}
+                onRetry={askLocation}
                 gpsName={gps ? gps.name : null}
             />
             <ChoiceRow
@@ -2362,10 +2348,28 @@ export function App() {
             />
             <div className="sal-per-row">
                 <span className="sal-per-name">{t.remindOn}</span>
-                <FileButton compact variant="secondary" selected={remindOn} onClick={() => setRemindOn(!remindOn)}>
+                <FileButton
+                    compact
+                    variant="secondary"
+                    selected={remindOn}
+                    onClick={() => {
+                        const turningOn = !remindOn;
+                        setRemindOn(turningOn);
+                        if (turningOn) askNotify();
+                    }}
+                >
                     {remindOn ? t.on : t.off}
                 </FileButton>
             </div>
+            <ChoiceRow
+                label={t.preAdhanSoundLabel}
+                options={[
+                    { value: 'wudu', label: t.preAdhanWudu },
+                    { value: 'istiftah', label: t.preAdhanIstiftah },
+                ]}
+                value={preAdhanTone}
+                onChange={(next) => setPreAdhanTone(next === 'istiftah' ? 'istiftah' : 'wudu')}
+            />
             <p className="sal-sub">{t.remindEach}</p>
             <div className="sal-per">
                 {PRAYER_KEYS.map((key) => {
@@ -2411,37 +2415,6 @@ export function App() {
                         +
                     </FileButton>
                 </div>
-            </div>
-            <div className="sal-per-row">
-                <span className="sal-per-name">{t.preAdhanLabel}</span>
-                <FileButton
-                    compact
-                    variant="secondary"
-                    selected={preAdhan.on}
-                    onClick={() => {
-                        const turningOn = !preAdhan.on;
-                        setPreAdhan({ ...preAdhan, on: turningOn });
-                        if (turningOn) askNotify();
-                    }}
-                >
-                    {preAdhan.on ? t.on : t.off}
-                </FileButton>
-            </div>
-            <div className="sal-chips">
-                {[5, 10, 15, 20, 30].map((minutes) => (
-                    <FileButton
-                        key={minutes}
-                        compact
-                        variant="secondary"
-                        selected={preAdhan.min === minutes}
-                        onClick={() => {
-                            setPreAdhan({ ...preAdhan, on: true, min: minutes });
-                            askNotify();
-                        }}
-                    >
-                        {lang === 'ar' ? arabicNumber(minutes) : minutes}
-                    </FileButton>
-                ))}
             </div>
             <p className="sal-sub">{t.offsetLabel}</p>
             <div className="sal-per">
@@ -2668,17 +2641,6 @@ export function App() {
                 <div className="sal-motif" aria-hidden="true" />
             </div>
 
-            {reminder ? (
-                <Callout title={`${t.remindTitle} — ${prayerLabel(reminder.key)}`} tone="note">
-                    <p className="sal-callout-line">
-                        {t.remindBody} <bdi dir="ltr">{clockIn(reminder.at, tz, lang)}</bdi>
-                    </p>
-                    <FileButton compact variant="ghost" onClick={() => setReminder(null)}>
-                        {t.dismiss}
-                    </FileButton>
-                </Callout>
-            ) : null}
-
             {wirdNudge ? (
                 <Callout title={t.wirdNudgeTitle} tone="note">
                     <p className="sal-callout-line">{t.wirdNudgeBody}</p>
@@ -2704,18 +2666,18 @@ export function App() {
                 </div>
             ) : null}
 
-            {preAdhanLeft ? (
-                <Callout title={t.preAdhanLabel} tone="note">
+            {remindLeft ? (
+                <Callout title={`${t.remindTitle} — ${prayerLabel(remindLeft.key)}`} tone="note">
                     <p className="sal-callout-line">
                         {t.iqamaIn}{' '}
                         <bdi dir="ltr">
-                            {lang === 'ar' ? arabicNumber(formatCountdown(preAdhanLeft.left)) : formatCountdown(preAdhanLeft.left)}
+                            {lang === 'ar' ? arabicNumber(Math.max(1, Math.ceil(remindLeft.left / 60000))) : Math.max(1, Math.ceil(remindLeft.left / 60000))}
                         </bdi>{' '}
-                        {t.preAdhanFor}
+                        {t.minWord} {t.onWord} {prayerLabel(remindLeft.key)}
                     </p>
                     {noticeActions(
-                        () => setMutedPre(`${todayKey}-${preAdhanLeft.key}`),
-                        () => setHiddenPre(`${todayKey}-${preAdhanLeft.key}`),
+                        () => setMutedPre(`${todayKey}-${remindLeft.key}`),
+                        () => setHiddenPre(`${todayKey}-${remindLeft.key}`),
                     )}
                 </Callout>
             ) : null}
@@ -2770,6 +2732,7 @@ export function App() {
 
 
             <audio ref={iqamaRef} preload="auto" />
+
             <audio ref={wavesRef} src={preAdhanSrc} preload="auto" />
 
             <audio ref={duaRef} src="/audio/adhan-dua.mp3" preload="none" onEnded={() => {

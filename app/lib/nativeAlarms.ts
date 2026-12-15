@@ -4,7 +4,7 @@ import { MUEZZINS } from './adhan';
 // out for the page, so the adhan and the reminder arrive with the app closed. In the browser
 // there is no plugin, and every call here does nothing at all.
 
-type NativeAlarm = { at: number; label: string; adhan: string; dua?: string };
+type NativeAlarm = { at: number; label: string; adhan: string; dua?: string; text?: string };
 
 /** The dua after the adhan. It ships at this path or it does not play at all. */
 // No leading slash: the service reads a bare path straight out of the APK's assets, which is the

@@ -43,6 +43,7 @@ public class AdhanService extends Service {
     /** Whether a sound is playing right now, for a screen that came up late and needs to know. */
     public static volatile boolean RINGING = false;
     private static final String CHANNEL = "salatak_adhan";
+    private static final int REMINDER_ID = 4102;
     private static final int NOTIFICATION_ID = 7101;
 
     private MediaPlayer player;
@@ -195,6 +196,13 @@ public class AdhanService extends Service {
         }
         String label = intent != null ? intent.getStringExtra("label") : null;
         String adhan = intent != null ? intent.getStringExtra("adhan") : null;
+        String text = intent != null ? intent.getStringExtra("text") : null;
+        // A reminder before the prayer is not an adhan: one quiet notification, no screen, no
+        // sound, and the service goes away as soon as the notification is up.
+        if ((adhan == null || adhan.isEmpty()) && text != null && !text.isEmpty()) {
+            showReminder(label, text);
+            return START_NOT_STICKY;
+        }
         this.label = label;
         this.dua = intent != null ? intent.getStringExtra("dua") : null;
         this.playingDua = false;
@@ -221,6 +229,43 @@ public class AdhanService extends Service {
             play(adhan);
         }
         return START_STICKY;
+    }
+
+    /** The reminder notification: the words the page would show, and nothing else. */
+    private void showReminder(String label, String text) {
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        String channel = "salatak_reminder";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+            NotificationChannel note = new NotificationChannel(
+                    channel,
+                    "تذكير قبل الصلاة",
+                    NotificationManager.IMPORTANCE_LOW);
+            note.setSound(null, null);
+            manager.createNotificationChannel(note);
+        }
+        Intent open = new Intent(this, MainActivity.class);
+        PendingIntent openIntent = PendingIntent.getActivity(
+                this, 4, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification reminder = new NotificationCompat.Builder(this, channel)
+                .setContentTitle(label == null || label.isEmpty() ? "الصلاة" : label)
+                .setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setAutoCancel(true)
+                .setContentIntent(openIntent)
+                .build();
+        // The service was started in the foreground by the alarm, so it has to go foreground once
+        // before it stops; the notification is detached, so it stays up after the service is gone.
+        startForeground(REMINDER_ID, reminder);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_DETACH);
+        } else {
+            stopForeground(false);
+        }
+        if (manager != null) manager.notify(REMINDER_ID, reminder);
+        stopSelf();
     }
 
     /** A relative path is a file inside the APK, which needs no network and cannot 404. */

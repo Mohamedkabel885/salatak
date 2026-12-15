@@ -13,6 +13,8 @@ type Props = {
     onUseLocation: () => void;
     locating: boolean;
     locationFailed: boolean;
+    locationReason: 'denied' | 'timeout' | 'unavailable' | 'unsupported' | null;
+    onRetry: () => void;
     gpsName: string | null;
 };
 
@@ -75,15 +77,33 @@ function StepList({
     );
 }
 
-export function LocationPicker({ lang, s, countries, sel, onSelect, onUseLocation, locating, locationFailed, gpsName }: Props) {
-    const { country, city, areas, area } = findPath(countries, sel);
+export function LocationPicker({
+    lang,
+    s,
+    countries,
+    sel,
+    onSelect,
+    onUseLocation,
+    locating,
+    locationFailed,
+    locationReason,
+    onRetry,
+    gpsName,
+}: Props) {
+    // What went wrong, in his words, and a way to try again instead of being sent to the list.
+    const failure =
+        locationReason === 'denied'
+            ? s.locationDenied
+            : locationReason === 'timeout'
+              ? s.locationTimeout
+              : locationReason === 'unavailable'
+                ? s.locationUnavailable
+                : locationReason === 'unsupported'
+                  ? s.locationUnsupported
+                  : s.locationFailed;
+    const { country, city, area } = findPath(countries, sel);
+    // Two levels only: the country and the last one. The set keeps a repeated name from showing twice.
     const path = Array.from(new Set([label(country, lang), label(city, lang), label(area, lang)])).join(' · ');
-    const cityHint =
-        city.areas.length > 12
-            ? lang === 'ar'
-                ? `${arabicNumber(Math.min(12, city.areas.length))} / ${arabicNumber(city.areas.length)}`
-                : `${Math.min(12, city.areas.length)} / ${city.areas.length}`
-            : undefined;
 
     return (
         <div className="sal-place">
@@ -93,7 +113,18 @@ export function LocationPicker({ lang, s, countries, sel, onSelect, onUseLocatio
                     {locating ? s.locating : gpsName ? gpsName : s.myLocation}
                 </FileButton>
             </div>
-            {locationFailed ? <p className="sal-warn">{s.locationFailed}</p> : null}
+            {locationFailed ? (
+                <>
+                    <p className="sal-warn">{failure}</p>
+                    {locationReason === 'unsupported' ? null : (
+                        <div className="sal-place-actions">
+                            <FileButton compact variant="secondary" onClick={onRetry} disabled={locating}>
+                                {s.tryAgain}
+                            </FileButton>
+                        </div>
+                    )}
+                </>
+            ) : null}
             <StepList
                 title={s.country}
                 items={countries}
@@ -109,27 +140,18 @@ export function LocationPicker({ lang, s, countries, sel, onSelect, onUseLocatio
                     onSelect({ countryId: nextCountry.ar, cityId: nextCity.ar, areaId: nextArea.ar });
                 }}
             />
+            {/* The last level: governorates in Egypt, cities elsewhere. No search and no cut-off,
+                so every one of them is on screen and none is hidden behind a box. */}
             <StepList
-                title={s.city}
-                hint={cityHint}
+                title={country.level === 'governorate' ? s.governorate : s.city}
                 items={country.cities}
                 value={city.ar}
                 lang={lang}
-                searchLabel={s.search}
-                limit={12}
                 empty={s.noMatch}
                 onPick={(next) => {
                     const nextCity = country.cities.find((x) => x.ar === next) ?? country.cities[0];
                     onSelect({ countryId: country.ar, cityId: nextCity.ar, areaId: areasOf(nextCity)[0].ar });
                 }}
-            />
-            <StepList
-                title={s.area}
-                items={areas}
-                value={area.ar}
-                lang={lang}
-                empty={s.noMatch}
-                onPick={(next) => onSelect({ countryId: country.ar, cityId: city.ar, areaId: next })}
             />
         </div>
     );
