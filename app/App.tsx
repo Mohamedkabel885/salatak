@@ -106,7 +106,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٧٩';
+const APP_VERSION = 'نسخة ١٨٠';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -2542,8 +2542,12 @@ export function App() {
         });
     };
     const aboutBusy = aboutUpdate !== null && (aboutUpdate.stage === 'checking' || aboutUpdate.stage === 'downloading');
+    // One number drives both the word and the bar, so they can never disagree: the percentage in
+    // the text is the same integer the bar's width is built from.
+    const aboutPct = aboutUpdate && aboutUpdate.pct !== null ? Math.round(aboutUpdate.pct * 100) : null;
+    const aboutReady = aboutPct !== null && aboutPct >= 100;
     const checkUpdateRow = updateAvailable() ? (
-        <div className="sal-per-row sal-per-row-update">
+        <div className={`sal-per-row sal-per-row-update${aboutBusy ? ' is-busy' : ''}`}>
             <span className="sal-per-name">{t.updateRow}</span>
             {aboutUpdate === null || !aboutBusy ? (
                 <span className="sal-upd">
@@ -2557,14 +2561,15 @@ export function App() {
             ) : (
                 <span className="sal-upd" aria-live="polite">
                     <span className="sal-upd-line">
-                        {updateStageWord(aboutUpdate.stage)}
-                        {aboutUpdate.pct !== null
-                            ? ` ${lang === 'ar' ? arabicNumber(Math.round(aboutUpdate.pct * 100)) : Math.round(aboutUpdate.pct * 100)}%`
-                            : ''}
+                        {aboutReady
+                            ? t.updateReady
+                            : `${updateStageWord(aboutUpdate.stage)}${aboutPct !== null ? ` ${lang === 'ar' ? arabicNumber(aboutPct) : aboutPct}%` : ''}`}
                     </span>
-                    <span className="sal-upd-bar">
-                        <i style={{ width: `${Math.round((aboutUpdate.pct ?? 0) * 100)}%` }} />
-                    </span>
+                    {aboutReady ? null : (
+                        <span className="sal-upd-bar">
+                            <i style={{ width: `${aboutPct ?? 0}%` }} />
+                        </span>
+                    )}
                 </span>
             )}
         </div>

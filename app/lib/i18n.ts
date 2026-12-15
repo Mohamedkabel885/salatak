@@ -192,6 +192,7 @@ export type Strings = {
     updatePermission: string;
     updateRow: string;
     updateLatest: string;
+    updateReady: string;
     updateChecking: string;
     updateDownloading: string;
     updateInstalling: string;
@@ -659,6 +660,7 @@ export const STRINGS: Record<Lang, Strings> = {
         updatePermission: 'أول مرة أندرويد هيطلب تسمح بالتثبيت من صلاتك.',
         updateRow: 'تحديث التطبيق',
         updateLatest: 'أحدث نسخة',
+        updateReady: 'جاهز',
         updateDownloading: 'بيتحمّل',
         updateInstalling: 'بيتثبّت',
         updateAllow: 'اسمح بالتثبيت من صلاتك وارجع',
@@ -1100,6 +1102,7 @@ export const STRINGS: Record<Lang, Strings> = {
         updatePermission: 'The first time, Android asks you to allow installs from صلاتك.',
         updateRow: 'Update the app',
         updateLatest: 'Up to date',
+        updateReady: 'Ready',
         updateDownloading: 'Downloading',
         updateInstalling: 'Installing',
         updateAllow: 'Allow installs from صلاتك, then come back',

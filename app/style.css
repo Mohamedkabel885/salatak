@@ -3465,14 +3465,27 @@ body { overflow-x: clip; }
 .cnt-preset-chip.is-on { background: var(--sal-green); border-color: var(--sal-green); color: #fff; }
 .cnt-preset-chip.is-on bdi { color: rgba(255, 255, 255, 0.82); }
 
-/* The update running inside its own row on the About screen: the word, the percentage and a thin
-   bar, all in the space the button was in. */
+/* The update running inside its own row on the About screen. While it runs the row becomes a
+   column, so the bar takes the whole width under the words instead of a corner of it. */
 .sal-per-row-update { align-items: center; }
+.sal-per-row-update.is-busy {
+    /* The plain row is a two-column grid; while the update runs it becomes a column so the bar
+       spans the row instead of sitting in the button's column. */
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+}
 .sal-upd {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     gap: 5px;
+}
+.sal-per-row-update.is-busy .sal-upd {
+    width: 100%;
+    align-items: stretch;
+    gap: 6px;
 }
 .sal-upd-line {
     font-size: 13px;
@@ -3481,18 +3494,19 @@ body { overflow-x: clip; }
 }
 .sal-upd-bar {
     display: block;
-    width: 104px;
-    height: 4px;
-    border-radius: 2px;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
     background: color-mix(in srgb, var(--ds-teal) 18%, transparent);
     overflow: hidden;
 }
 .sal-upd-bar i {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: 3px;
     background: var(--ds-teal);
-    transition: width 0.2s linear;
+    /* No transition: the width is the percentage itself, so the fill and the number can never
+       drift apart while the download is reporting quickly. */
 }
 
 /* The two ways back into the mushaf, at the top of the reader: where he stopped, and the ayat he
