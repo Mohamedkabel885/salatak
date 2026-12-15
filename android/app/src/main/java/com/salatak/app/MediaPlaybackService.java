@@ -205,7 +205,7 @@ public class MediaPlaybackService extends Service {
             startForeground(NOTE_ID, buildNotification());
             publish();
         } catch (Exception error) {
-            AlarmStore.noteError("audio: " + error.getMessage());
+            AlarmStore.noteError(this, "audio: " + error.getMessage());
             stopAll();
         }
     }
