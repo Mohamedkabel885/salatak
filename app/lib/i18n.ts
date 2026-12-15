@@ -195,6 +195,8 @@ export type Strings = {
     updateReady: string;
     updateChecking: string;
     updateDownloading: string;
+    updatePaused: string;
+    updateRestarted: string;
     updateInstalling: string;
     updateAllow: string;
     updateFailed: string;
@@ -662,6 +664,8 @@ export const STRINGS: Record<Lang, Strings> = {
         updateLatest: 'أحدث نسخة',
         updateReady: 'جاهز',
         updateDownloading: 'بيتحمّل',
+        updatePaused: 'التحميل واقف، مستني النت',
+        updateRestarted: 'السيرفر مش بيكمّل، بادئ من الأول',
         updateInstalling: 'بيتثبّت',
         updateAllow: 'اسمح بالتثبيت من صلاتك وارجع',
         updateFailed: 'التحديث مش راضي ينزل، جرّب تاني',
@@ -1104,6 +1108,8 @@ export const STRINGS: Record<Lang, Strings> = {
         updateLatest: 'Up to date',
         updateReady: 'Ready',
         updateDownloading: 'Downloading',
+        updatePaused: 'Paused, waiting for the network',
+        updateRestarted: 'The server cannot resume, starting over',
         updateInstalling: 'Installing',
         updateAllow: 'Allow installs from صلاتك, then come back',
         updateFailed: 'The update would not download. Try again.',

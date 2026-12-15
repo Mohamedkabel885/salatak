@@ -2,16 +2,24 @@
 // build; the app compares it with its own versionCode and offers the new APK. In a browser there
 // is no plugin, so none of this runs.
 
+import { downloadApk, sha256, toBase64 } from './apkDownload';
+
 const VERSION_URL = 'https://mohamedkabel885.github.io/salatak/version.json';
 
-export type UpdateInfo = { versionCode: number; versionName: string; apk: string };
+export type UpdateInfo = { versionCode: number; versionName: string; apk: string; sha256?: string };
 
 type InstallResult = { started?: boolean; needsPermission?: boolean; failed?: boolean };
 
 type SalatakUpdatePlugin = {
     getVersionCode: () => Promise<{ versionCode: number; versionName: string }>;
-    downloadAndInstall: (options: { url: string }) => Promise<InstallResult>;
-    addListener?: (event: string, callback: (data: { received: number; total: number }) => void) => void;
+    /** Bytes of a half-finished download already on the device. */
+    partialSize?: () => Promise<{ bytes: number }>;
+    /** Adds one piece to that file. */
+    appendPartial?: (options: { data: string }) => Promise<void>;
+    /** Throws the half-finished file away. */
+    resetPartial?: () => Promise<void>;
+    /** Hands the finished file to the installer. */
+    installPartial?: () => Promise<InstallResult>;
 };
 
 function plugin(): SalatakUpdatePlugin | null {
@@ -45,6 +53,7 @@ export async function publishedVersion(): Promise<UpdateInfo | null> {
             versionCode: data.versionCode,
             versionName: typeof data.versionName === 'string' ? data.versionName : String(data.versionCode),
             apk: data.apk,
+            sha256: typeof data.sha256 === 'string' ? data.sha256.toLowerCase() : undefined,
         };
     } catch {
         return null;
@@ -60,19 +69,73 @@ export async function checkForUpdate(): Promise<{ info: UpdateInfo; installed: n
     return { info: theirs, installed: mine.versionCode };
 }
 
-/** Starts the download and the installer, reporting 0..1 while it runs. */
-export async function installUpdate(url: string, onProgress?: (fraction: number) => void): Promise<InstallResult> {
+export type InstallProgress = {
+    stage: 'downloading' | 'paused' | 'restarted' | 'checking' | 'installing';
+    /** 0..1, or null while the size is still unknown. */
+    fraction: number | null;
+};
+
+/**
+ * Downloads the APK ourselves, resuming from whatever the last attempt left on the device, checks
+ * it is whole (and matches the published checksum when the site gives one), then hands it to the
+ * installer. A cut connection pauses it instead of starting over.
+ */
+export async function installUpdate(
+    url: string,
+    onProgress?: (progress: InstallProgress) => void,
+    expectedSha256?: string,
+): Promise<InstallResult> {
     const api = plugin();
     if (!api) return { failed: true };
-    if (api.addListener && onProgress) {
-        void api.addListener('updateProgress', (data) => {
-            if (data && data.total > 0) onProgress(Math.min(1, data.received / data.total));
-        });
+    if (!api.partialSize || !api.appendPartial || !api.resetPartial || !api.installPartial) {
+        return { failed: true };
     }
+    const hash = sha256();
     try {
-        const result = await api.downloadAndInstall({ url });
-        return result ?? {};
-    } catch {
+        const result = await downloadApk(url, {
+            store: {
+                size: async () => {
+                    try {
+                        const answer = await api.partialSize!();
+                        return Math.max(0, Number(answer?.bytes) || 0);
+                    } catch {
+                        return 0;
+                    }
+                },
+                append: async (bytes) => {
+                    await api.appendPartial!({ data: toBase64(bytes) });
+                },
+                reset: async () => {
+                    await api.resetPartial!();
+                },
+            },
+            onChunk: (chunk) => hash.update(chunk),
+            onReport: (report) => {
+                onProgress?.({
+                    stage: report.stage,
+                    fraction: report.total > 0 ? Math.min(1, report.bytes / report.total) : null,
+                });
+            },
+        });
+        onProgress?.({ stage: 'checking', fraction: 1 });
+        if (result.total > 0 && result.bytes !== result.total) {
+            await api.resetPartial();
+            return { failed: true };
+        }
+        if (expectedSha256 && hash.hex() !== expectedSha256) {
+            // The file arrived but is not the file that was published: nothing is installed, and
+            // what came down is thrown away so the next try starts clean.
+            await api.resetPartial();
+            return { failed: true };
+        }
+        onProgress?.({ stage: 'installing', fraction: 1 });
+        const installed = await api.installPartial();
+        if (installed && installed.failed) {
+            await api.resetPartial();
+        }
+        return installed ?? {};
+    } catch (error) {
+        console.error('update failed', error);
         return { failed: true };
     }
 }

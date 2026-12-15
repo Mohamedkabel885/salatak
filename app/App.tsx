@@ -106,10 +106,13 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٨٠';
+const APP_VERSION = 'نسخة ١٨١';
 
 /** Where the About row has got to with the update it is running in place. */
-type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
+type AboutUpdate = {
+    stage: 'checking' | 'downloading' | 'paused' | 'restarted' | 'installing' | 'allow' | 'failed' | 'done';
+    pct: number | null;
+};
 
 function quranCardIcon(kind: string) {
     if (kind === 'listen') {
@@ -2521,12 +2524,17 @@ export function App() {
     const updateStageWord = (stage: AboutUpdate['stage']) => {
         if (stage === 'checking') return t.updateChecking;
         if (stage === 'downloading') return t.updateDownloading;
+        if (stage === 'paused') return t.updatePaused;
+        if (stage === 'restarted') return t.updateRestarted;
         if (stage === 'installing') return t.updateInstalling;
         if (stage === 'allow') return t.updateAllow;
         if (stage === 'done') return t.updateLatest;
         return t.updateFailed;
     };
+    // «Started over» has to stay long enough to be read: the reset itself is instant.
+    const aboutRestartAt = useRef(0);
     const runAboutUpdate = () => {
+        aboutRestartAt.current = 0;
         setAboutUpdate({ stage: 'checking', pct: null });
         void checkForUpdate().then(async (found) => {
             if (!found) {
@@ -2535,13 +2543,34 @@ export function App() {
             }
             setUpdate(found.info);
             setAboutUpdate({ stage: 'downloading', pct: 0 });
-            const result = await installUpdate(found.info.apk, (fraction) => setAboutUpdate({ stage: 'downloading', pct: fraction }));
+            const result = await installUpdate(
+                found.info.apk,
+                (progress) => {
+                    // The stage and the number come from the same report, so a paused download
+                    // says so and keeps the bytes it already has.
+                    if (progress.stage === 'restarted') aboutRestartAt.current = Date.now();
+                    const keepRestart =
+                        progress.stage === 'downloading' &&
+                        aboutRestartAt.current > 0 &&
+                        Date.now() - aboutRestartAt.current < 8000;
+                    setAboutUpdate({
+                        stage: keepRestart ? 'restarted' : progress.stage === 'installing' ? 'installing' : progress.stage,
+                        pct: progress.fraction,
+                    });
+                },
+                found.info.sha256,
+            );
             if (result.started) setAboutUpdate({ stage: 'installing', pct: null });
             else if (result.needsPermission) setAboutUpdate({ stage: 'allow', pct: null });
             else setAboutUpdate({ stage: 'failed', pct: null });
         });
     };
-    const aboutBusy = aboutUpdate !== null && (aboutUpdate.stage === 'checking' || aboutUpdate.stage === 'downloading');
+    const aboutBusy =
+        aboutUpdate !== null &&
+        (aboutUpdate.stage === 'checking' ||
+            aboutUpdate.stage === 'downloading' ||
+            aboutUpdate.stage === 'paused' ||
+            aboutUpdate.stage === 'restarted');
     // One number drives both the word and the bar, so they can never disagree: the percentage in
     // the text is the same integer the bar's width is built from.
     const aboutPct = aboutUpdate && aboutUpdate.pct !== null ? Math.round(aboutUpdate.pct * 100) : null;

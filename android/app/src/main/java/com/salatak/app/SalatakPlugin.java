@@ -14,7 +14,9 @@ import androidx.core.content.FileProvider;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.util.Base64;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -351,6 +353,83 @@ public class SalatakPlugin extends Plugin {
                 call.reject("download failed: " + error.getMessage());
             }
         }).start();
+    }
+
+    /** The half-finished APK: kept in the cache so it outlives a closed app or a lost connection. */
+    private static File partialFile(Context context) {
+        return new File(new File(context.getCacheDir(), "updates"), "salatak-update.apk.part");
+    }
+
+    @PluginMethod
+    public void partialSize(PluginCall call) {
+        File part = partialFile(getContext());
+        long bytes = part.exists() ? part.length() : 0L;
+        call.resolve(new com.getcapacitor.JSObject().put("bytes", bytes));
+    }
+
+    @PluginMethod
+    public void appendPartial(PluginCall call) {
+        String data = call.getString("data");
+        if (data == null) {
+            call.reject("no data");
+            return;
+        }
+        File part = partialFile(getContext());
+        try {
+            File dir = part.getParentFile();
+            if (dir != null && !dir.exists() && !dir.mkdirs()) {
+                call.reject("no cache dir");
+                return;
+            }
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            try (FileOutputStream out = new FileOutputStream(part, true)) {
+                out.write(bytes);
+            }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("append failed: " + error.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void resetPartial(PluginCall call) {
+        File part = partialFile(getContext());
+        //noinspection ResultOfMethodCallIgnored
+        part.delete();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void installPartial(PluginCall call) {
+        File part = partialFile(getContext());
+        if (!part.exists() || part.length() == 0L) {
+            call.resolve(new com.getcapacitor.JSObject().put("failed", true));
+            return;
+        }
+        File apk = new File(part.getParentFile(), "salatak-update.apk");
+        try {
+            if (apk.exists() && !apk.delete()) {
+                call.resolve(new com.getcapacitor.JSObject().put("failed", true));
+                return;
+            }
+            if (!part.renameTo(apk)) {
+                // A rename across the same folder should always work; if it does not, the bytes
+                // are copied instead of throwing the download away.
+                try (FileInputStream in = new FileInputStream(part);
+                     FileOutputStream out = new FileOutputStream(apk)) {
+                    byte[] buffer = new byte[65536];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, read);
+                    }
+                }
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+            }
+            openInstaller(getContext(), apk, call);
+        } catch (Exception error) {
+            call.resolve(new com.getcapacitor.JSObject().put("failed", true));
+        }
     }
 
     private void openInstaller(Context context, File apk, PluginCall call) {

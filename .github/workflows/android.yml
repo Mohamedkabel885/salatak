@@ -81,7 +81,7 @@ jobs:
           git config user.email ci@local
           git config user.name ci
           python3 - <<'PY'
-          import json, os, datetime
+          import json, os, datetime, hashlib
           v = os.environ["VERSION_CODE"]
           data = {
               "versionCode": int(v),
@@ -89,6 +89,13 @@ jobs:
               "apk": "https://github.com/Mohamedkabel885/salatak/releases/download/apk-latest/app-release.apk",
               "builtAt": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
           }
+          apk = "android/app/build/outputs/apk/release/app-release.apk"
+          h = hashlib.sha256()
+          with open(apk, "rb") as f:
+              for chunk in iter(lambda: f.read(1 << 20), b""):
+                  h.update(chunk)
+          data["sha256"] = h.hexdigest()
+          data["size"] = os.path.getsize(apk)
           open("version.json", "w").write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
           PY
           git add version.json
