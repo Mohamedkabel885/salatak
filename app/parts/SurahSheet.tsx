@@ -12,8 +12,6 @@ type Props = {
     onGoPage: (page: number) => void;
     /** A result in the Quran text: land on that ayah, not just its page. */
     onGoAyah?: (surah: number, ayah: number) => void;
-    /** 'browse' picks a surah or a juz; 'search' looks for an ayah in the whole text. */
-    mode?: 'browse' | 'search';
 };
 
 // First page of each of the 30 ajza', read straight off the page table so nothing is invented.
@@ -30,7 +28,7 @@ function juzStarts() {
     return out;
 }
 
-// Fold the Arabic so a word typed without hamza or diacritics still matches the printed one.
+// Fold the Arabic so a name typed without hamza or diacritics still matches the printed one.
 function fold(text: string) {
     return text
         .replace(/[\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, '')
@@ -67,19 +65,18 @@ function SearchField({ placeholder, onSettled }: { placeholder: string; onSettle
 }
 
 /**
- * Where he lands from the header: the surahs and the ajza', with no field over them. The ayah
- * search has its own button in the reader's bar and opens this same sheet in its search shape.
+ * Where he lands from «كمّل قراءتك»: the surahs, the ajza', and the search for an ayah in one
+ * place. The reading page itself carries only the name of the surah, nothing to press.
  */
-export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah, mode = 'browse' }: Props) {
+export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Props) {
     const ref = useRef<HTMLDialogElement>(null);
     const [tab, setTab] = useState<'surah' | 'juz'>('surah');
     const JUZ_START = useMemo(juzStarts, []);
-    const searching = mode === 'search';
     const [query, setQuery] = useState('');
-    // The Quran text is a separate chunk: fetched when the search sheet opens, never for the list.
+    // The Quran text is a separate chunk: fetched while the sheet is opening, never with the page.
     const [search, setSearch] = useState<typeof import('../lib/quranSearch') | null>(null);
     useEffect(() => {
-        if (!open || !searching) return undefined;
+        if (!open) return undefined;
         let live = true;
         void import('../lib/quranSearch').then((mod) => {
             if (!live) return;
@@ -102,12 +99,22 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah, mode
         return () => {
             live = false;
         };
-    }, [open, searching]);
+    }, [open]);
+
     const needle = fold(query);
     const found = useMemo(() => {
         if (!search || needle.length < 2) return { hits: [], total: 0, ms: 0 };
         return search.search(query, 20);
     }, [search, needle, query]);
+    const rows = useMemo(() => {
+        if (!needle) return SURAHS;
+        return SURAHS.filter((item) => {
+            if (String(item.n) === needle) return true;
+            if (fold(item.name).includes(needle)) return true;
+            return item.en.toLowerCase().includes(needle);
+        });
+    }, [needle]);
+    const empty = Boolean(needle) && !found.hits.length && !rows.length;
 
     useEffect(() => {
         const el = ref.current;
@@ -133,103 +140,99 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah, mode
         >
             <div className="sh-in">
                 <div className="sh-grip" aria-hidden="true" />
-                {searching ? null : (
-                    <div className="sh-tabs" role="tablist">
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === 'surah'}
-                            className={tab === 'surah' ? 'sh-tab is-on' : 'sh-tab'}
-                            onClick={() => setTab('surah')}
-                        >
-                            {lang === 'ar' ? 'السور' : 'Surahs'}
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === 'juz'}
-                            className={tab === 'juz' ? 'sh-tab is-on' : 'sh-tab'}
-                            onClick={() => setTab('juz')}
-                        >
-                            {lang === 'ar' ? 'الأجزاء' : 'Juz'}
-                        </button>
-                    </div>
-                )}
+                <div className="sh-tabs" role="tablist">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'surah'}
+                        className={tab === 'surah' ? 'sh-tab is-on' : 'sh-tab'}
+                        onClick={() => setTab('surah')}
+                    >
+                        {lang === 'ar' ? 'السور' : 'Surahs'}
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'juz'}
+                        className={tab === 'juz' ? 'sh-tab is-on' : 'sh-tab'}
+                        onClick={() => setTab('juz')}
+                    >
+                        {lang === 'ar' ? 'الأجزاء' : 'Juz'}
+                    </button>
+                </div>
 
-                {searching ? (
-                    <SearchField placeholder={lang === 'ar' ? 'ابحث عن آية' : 'Search an ayah'} onSettled={setQuery} />
-                ) : null}
+                <SearchField
+                    placeholder={lang === 'ar' ? 'ابحث عن آية أو سورة' : 'Search an ayah or surah'}
+                    onSettled={setQuery}
+                />
 
-                {searching ? (
-                    <div className="sh-list is-long">
-                        {found.hits.length ? (
-                            <>
-                                <p className="sh-section">{lang === 'ar' ? 'في الآيات' : 'In the ayahs'}</p>
-                                {found.hits.map((hit) => (
-                                    <div key={`a${hit.surah}:${hit.ayah}`} className="sh-row is-ayah">
-                                        {/* The ayah number, not the surah: the name is on the line under it. */}
-                                        <span className="sh-badge">{arabicNumber(hit.ayah)}</span>
-                                        <button
-                                            type="button"
-                                            className="sh-main"
-                                            onClick={() => {
-                                                onGoAyah?.(hit.surah, hit.ayah);
-                                            }}
-                                        >
-                                            <span className="sh-ayah-text" dir="rtl">
-                                                {hit.text}
-                                            </span>
-                                            <span className="sh-meta">
-                                                {search ? search.surahName(hit.surah) : ''}
-                                                <span className="sh-dot">·</span>
-                                                {lang === 'ar' ? 'آية' : 'ayah'} {arabicNumber(hit.ayah)}
-                                                <span className="sh-dot">·</span>
-                                                {lang === 'ar' ? 'صفحة' : 'page'} {arabicNumber(hit.page)}
-                                            </span>
-                                        </button>
-                                    </div>
-                                ))}
-                                {found.total > found.hits.length ? (
-                                    <p className="sh-hint">
-                                        {lang === 'ar'
-                                            ? `${arabicNumber(found.total)} نتيجة، بتظهر أول ${arabicNumber(found.hits.length)}`
-                                            : `${found.total} results, first ${found.hits.length} shown`}
-                                    </p>
-                                ) : null}
-                            </>
-                        ) : needle.length >= 2 ? (
-                            <p className="sh-hint">{lang === 'ar' ? 'مفيش نتائج' : 'No results'}</p>
-                        ) : null}
-                    </div>
-                ) : (
-                    <div className="sh-list is-long">
-                        {tab === 'surah'
-                            ? SURAHS.map((item) => (
-                                  <div key={item.n} className={page === firstPageOfSurah(item.n) ? 'sh-row is-here' : 'sh-row'}>
-                                      <span className="sh-badge">{arabicNumber(item.n)}</span>
-                                      <button type="button" className="sh-main" onClick={() => onGoPage(firstPageOfSurah(item.n))}>
-                                          <span className="sh-name">{item.name}</span>
-                                          <span className="sh-meta">
-                                              {arabicNumber(item.count)} {lang === 'ar' ? 'آية' : 'ayahs'}
-                                              <span className="sh-dot">·</span>
-                                              {lang === 'ar' ? 'صفحة' : 'page'} {arabicNumber(firstPageOfSurah(item.n))}
-                                          </span>
-                                      </button>
-                                  </div>
-                              ))
-                            : JUZ_START.map((start, index) => (
-                                  <div key={index} className={page >= start && page < (JUZ_START[index + 1] ?? TOTAL_PAGES + 1) ? 'sh-row is-here' : 'sh-row'}>
-                                      <span className="sh-badge">{arabicNumber(index + 1)}</span>
-                                      <button type="button" className="sh-main" onClick={() => onGoPage(start)}>
-                                          <span className="sh-name">{lang === 'ar' ? `الجزء ${arabicNumber(index + 1)}` : `Juz ${index + 1}`}</span>
-                                          <span className="sh-meta">
-                                              {lang === 'ar' ? 'صفحة' : 'page'} {arabicNumber(start)}
-                                          </span>
-                                      </button>
-                                  </div>
-                              ))}
-                    </div>
-                )}
+                <div className={rows.length > 60 && !needle ? 'sh-list is-long' : 'sh-list'}>
+                    {tab === 'surah' && needle && found.hits.length ? (
+                        <>
+                            <p className="sh-section">{lang === 'ar' ? 'في الآيات' : 'In the ayahs'}</p>
+                            {found.hits.map((hit) => (
+                                <div key={`a${hit.surah}:${hit.ayah}`} className="sh-row is-ayah">
+                                    {/* The ayah number, not the surah: the name is on the line under it. */}
+                                    <span className="sh-badge">{arabicNumber(hit.ayah)}</span>
+                                    <button
+                                        type="button"
+                                        className="sh-main"
+                                        onClick={() => {
+                                            onGoAyah?.(hit.surah, hit.ayah);
+                                        }}
+                                    >
+                                        <span className="sh-ayah-text" dir="rtl">
+                                            {hit.text}
+                                        </span>
+                                        <span className="sh-meta">
+                                            {search ? search.surahName(hit.surah) : ''}
+                                            <span className="sh-dot">·</span>
+                                            {lang === 'ar' ? 'آية' : 'ayah'} {arabicNumber(hit.ayah)}
+                                            <span className="sh-dot">·</span>
+                                            {lang === 'ar' ? 'صفحة' : 'page'} {arabicNumber(hit.page)}
+                                        </span>
+                                    </button>
+                                </div>
+                            ))}
+                            {found.total > found.hits.length ? (
+                                <p className="sh-hint">
+                                    {lang === 'ar'
+                                        ? `${arabicNumber(found.total)} نتيجة، بتظهر أول ${arabicNumber(found.hits.length)}`
+                                        : `${found.total} results, first ${found.hits.length} shown`}
+                                </p>
+                            ) : null}
+                            {rows.length && rows.length !== SURAHS.length ? (
+                                <p className="sh-section">{lang === 'ar' ? 'السور' : 'Surahs'}</p>
+                            ) : null}
+                        </>
+                    ) : null}
+                    {tab === 'surah' && empty ? <p className="sh-hint">{lang === 'ar' ? 'مفيش نتائج' : 'No results'}</p> : null}
+                    {tab === 'surah'
+                        ? (empty ? [] : rows).map((item) => (
+                              <div key={item.n} className={page === firstPageOfSurah(item.n) ? 'sh-row is-here' : 'sh-row'}>
+                                  <span className="sh-badge">{arabicNumber(item.n)}</span>
+                                  <button type="button" className="sh-main" onClick={() => onGoPage(firstPageOfSurah(item.n))}>
+                                      <span className="sh-name">{item.name}</span>
+                                      <span className="sh-meta">
+                                          {arabicNumber(item.count)} {lang === 'ar' ? 'آية' : 'ayahs'}
+                                          <span className="sh-dot">·</span>
+                                          {lang === 'ar' ? 'صفحة' : 'page'} {arabicNumber(firstPageOfSurah(item.n))}
+                                      </span>
+                                  </button>
+                              </div>
+                          ))
+                        : JUZ_START.map((start, index) => (
+                              <div key={index} className={page >= start && page < (JUZ_START[index + 1] ?? TOTAL_PAGES + 1) ? 'sh-row is-here' : 'sh-row'}>
+                                  <span className="sh-badge">{arabicNumber(index + 1)}</span>
+                                  <button type="button" className="sh-main" onClick={() => onGoPage(start)}>
+                                      <span className="sh-name">{lang === 'ar' ? `الجزء ${arabicNumber(index + 1)}` : `Juz ${index + 1}`}</span>
+                                      <span className="sh-meta">
+                                          {lang === 'ar' ? 'صفحة' : 'page'} {arabicNumber(start)}
+                                      </span>
+                                  </button>
+                              </div>
+                          ))}
+                </div>
             </div>
         </dialog>
     );

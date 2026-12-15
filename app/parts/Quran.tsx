@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState, useCallback} from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Caption, FileButton, NavLink } from '@instinct/files';
 import { SURAHS } from '../data/quran';
 import { AYAHS } from '../lib/ayahs';
@@ -66,9 +66,6 @@ export function QuranReader({
 }: ReaderProps) {
     const [selected, setSelected] = useState<{ surah: number; ayah: number } | null>(null);
     const [sheet, setSheet] = useState(false);
-    // The ayah search has its own button in the reader's bar; the header opens the list alone.
-    const [searchSheet, setSearchSheet] = useState(false);
-    const openSearch = useCallback(() => setSearchSheet(true), []);
     const [marksOpen, setMarksOpen] = useState(false);
     const [tap, setTap] = useState<{ surah: number; from: number; to: number } | null>(null);
     // The ayah he picked keeps its band after the sheet closes, so the selection stays visible
@@ -585,13 +582,6 @@ export function QuranReader({
                     </svg>
                     {s.surahList}
                 </button>
-                <button type="button" className="qur-tool" onClick={() => setSearchSheet(true)}>
-                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                        <circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                        <path d="M10.3 10.3 14 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                    </svg>
-                    {s.searchQuran}
-                </button>
 
                 <div className="qur-modes" role="group" aria-label={s.quranHeading}>
                     <button
@@ -654,8 +644,6 @@ export function QuranReader({
                                         onAyah={openAyah}
                                         onHold={openAyah}
                                         onClear={clearMark}
-                                        onIndex={() => setSheet(true)}
-                                        onSearch={openSearch}
                                     />
                                 </div>
                             );
@@ -820,30 +808,18 @@ export function QuranReader({
             />
             <SurahSheet
                 lang={lang}
-                open={searchSheet}
-                mode="search"
-                onClose={() => setSearchSheet(false)}
-                page={page}
-                onGoPage={(target) => {
-                    onPage(target);
-                    setSearchSheet(false);
-                }}
-                onGoAyah={(surahNumber, ayahNumber) => {
-                    // Land on the ayah itself: the page it sits on, with the ayah marked, the same
-                    // way a saved ayah opens from the marks sheet.
-                    onPage(pageOfAyah(surahNumber, ayahNumber));
-                    setSearchSheet(false);
-                    setTap({ surah: surahNumber, from: ayahNumber, to: ayahNumber });
-                }}
-            />
-            <SurahSheet
-                lang={lang}
                 open={sheet}
                 onClose={() => setSheet(false)}
                 page={page}
                 onGoPage={(target) => {
                     onPage(target);
                     setSheet(false);
+                }}
+                onGoAyah={(surahNumber, ayahNumber) => {
+                    // Land on the ayah itself: the page it sits on, with the ayah marked.
+                    onPage(pageOfAyah(surahNumber, ayahNumber));
+                    setSheet(false);
+                    setTap({ surah: surahNumber, from: ayahNumber, to: ayahNumber });
                 }}
             />
 

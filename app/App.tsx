@@ -14,6 +14,7 @@ import {
     Row,
     Rows,
     useLocation,
+    useNavigate,
 } from '@instinct/files';
 import { ContinueReading } from './parts/ContinueReading';
 // The saved list prints ayahs, so it carries the 1.5 MB of page text with it. It opens on demand,
@@ -107,7 +108,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٩١';
+const APP_VERSION = 'نسخة ١٩٢';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = {
@@ -385,6 +386,7 @@ export function App() {
 
 
     const location = useLocation() as { pathname?: string };
+    const navigate = useNavigate();
     const path = (location && location.pathname) || '/';
 
     // The bar always wins. A screen pushed over the routes (the khatma sheet, the khatma
@@ -1751,7 +1753,7 @@ export function App() {
                 onLastRead={() => {
                     if (!lastRead) return;
                     setPage(pageOfAyah(lastRead.s, lastRead.a));
-                    window.location.hash = '#/quran/read';
+                    navigate('/quran/read');
                 }}
                 onSaved={() => setSavedSheet(true)}
                 onIndex={() => setIndexSheet(true)}
@@ -1766,7 +1768,7 @@ export function App() {
                     onOpenMark={(surahNumber, ayahNumber) => {
                         setPage(pageOfAyah(surahNumber, ayahNumber));
                         setSavedSheet(false);
-                        window.location.hash = '#/quran/read';
+                        navigate('/quran/read');
                     }}
                     onRemove={(key) =>
                         setMarks((current) => (current.includes(key) ? current.filter((item) => item !== key) : [key, ...current]))
@@ -1781,14 +1783,14 @@ export function App() {
                 onGoPage={(target) => {
                     setPage(target);
                     setIndexSheet(false);
-                    window.location.hash = '#/quran/read';
+                    navigate('/quran/read');
                 }}
                 onGoAyah={(surah, ayah) => {
                     // A result in the text lands on the ayah itself, not only on its page.
                     setPage(pageOfAyah(surah, ayah));
                     setFocusAyah({ surah, ayah });
                     setIndexSheet(false);
-                    window.location.hash = '#/quran/read';
+                    navigate('/quran/read');
                 }}
             />
             {khatmaEntry}

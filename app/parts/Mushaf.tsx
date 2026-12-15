@@ -89,8 +89,6 @@ type PageProps = {
     onHold?: (surah: number, ayah: number) => void;
     /** Opens the surah index from the page itself; the head name is the door to it. */
     onIndex?: () => void;
-    /** The ayah search, opened from the page head where the reader can reach it. */
-    onSearch?: () => void;
     /** A short tap, on the ayah or off it: the selection goes away. */
     onClear?: () => void;
 };
@@ -258,7 +256,7 @@ function MushafLines({
     );
 }
 
-function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onIndex, onSearch }: PageProps) {
+function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear }: PageProps) {
     const boxRef = useRef<HTMLDivElement>(null);
     const probeRef = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState(lastFit);
@@ -432,33 +430,9 @@ function MushafPageBody({ s, lang, page, active, onAyah, onHold, onClear, onInde
         <div className="ms-page">
             <div className="ms-head">
                 <span className="ms-juz">{juzName(info.juz, lang)}</span>
-                <span className="ms-head-end">
-                {onSearch ? (
-                    <button type="button" className="ms-search-btn" onClick={onSearch} aria-label={s.searchQuran}>
-                        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                            <circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                            <path d="M10.3 10.3 14 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                        </svg>
-                    </button>
-                ) : null}
-                {onIndex ? (
-                    <button type="button" className="ms-surah ms-surah-btn" onClick={onIndex} aria-label={s.surahList}>
-                        {SURAHS[info.surah - 1].name}
-                        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="ms-surah-chev">
-                            <path
-                                d="M6 3.5 10.5 8 6 12.5"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                            />
-                        </svg>
-                    </button>
-                ) : (
-                    <span className="ms-surah">{SURAHS[info.surah - 1].name}</span>
-                )}
-                </span>
+                {/* The name of the surah and nothing else: no chevron, no search, nothing to
+                    press. The list and the search are on the screen that opens the reading. */}
+                <span className="ms-surah">{SURAHS[info.surah - 1].name}</span>
             </div>
             <MushafLines
                 s={s}

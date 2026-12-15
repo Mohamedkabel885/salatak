@@ -71,6 +71,11 @@ export function useLocation(): Loc {
     return React.useContext(RouterCtx).loc;
 }
 
+/** Moving to another screen from a handler, the same way a link does it. */
+export function useNavigate(): (to: string) => void {
+    return React.useContext(RouterCtx).navigate;
+}
+
 export function Route(_props: { path: string; element?: React.ReactNode }) {
     return null;
 }
