@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { createPlayer, readDiag, unlockAudio, type AudioPlayer } from './audioEngine';
 import { SURAHS } from '../data/quran';
+import { arabicNumber } from './arabic';
 import { ayahAudioUrl, isStreamReciter, surahFileUrl, surahReciterOf } from './surahReciters';
 import { createStream, type StreamHooks, type StreamPlayer } from './surahStream';
 import { readStored, writeStored } from './store';
@@ -46,6 +47,48 @@ let player: AudioPlayer | null = null;
 let stream: StreamPlayer | null = null;
 // True while the sound is the phone service's, not this page's.
 let nativeOn = false;
+
+// Ayah-by-ayah on the phone's service. The queue is a list of everyayah files, one per ayah, and
+// the service reports which one is playing; the ayah number comes back out of the file name, so a
+// page reloaded while the queue runs still knows where it is.
+function ayahOfUrl(url: string): number {
+    const found = /(\d{3})(\d{3})\.mp3(?:\?|$)/.exec(url || '');
+    return found ? Number(found[2]) : 0;
+}
+
+function nativeAyahQueue(surah: number, reciterId: string, from: number, to: number, repeats: number) {
+    const reciter = surahReciterOf(reciterId);
+    const name = SURAHS[surah - 1]?.name ?? '';
+    const tracks: { url: string; title: string; subtitle: string }[] = [];
+    const runs = Math.min(20, Math.max(1, repeats));
+    for (let run = 0; run < runs; run += 1) {
+        for (let n = from; n <= to; n += 1) {
+            tracks.push({ url: ayahAudioUrl(reciter, surah, n), title: `${name} · ${arabicNumber(n)}`, subtitle: reciter.ar });
+        }
+    }
+    return tracks;
+}
+
+/** The state the service reports, put on the page: ayah number, progress, playing. */
+function applyNative(info: { playing: boolean; index: number; length: number; url: string; positionMs: number; durationMs: number }) {
+    if (!nativeOn) return;
+    if (!info.length) {
+        nativeOn = false;
+        set({ playing: false, pos: 0 });
+        return;
+    }
+    if (isStreamReciter(state.reciterId)) {
+        set({ playing: info.playing, pos: info.positionMs / 1000, length: info.durationMs / 1000 });
+        return;
+    }
+    const ayah = ayahOfUrl(info.url);
+    set({
+        playing: info.playing,
+        ayah: ayah > 0 ? ayah : state.ayah,
+        pos: info.positionMs / 1000,
+        length: info.durationMs / 1000,
+    });
+}
 
 function streamOf(): StreamPlayer {
     if (!stream) stream = createStream();
@@ -300,18 +343,18 @@ function ensure(): AudioPlayer {
 function startTicker() {
     if (ticker !== null) return;
     ticker = window.setInterval(() => {
+        if (nativeOn) {
+            // The service is the one playing, so it is the one that says where the sound is: the
+            // ayah number, the position and whether it is still going.
+            if (!state.playing) return;
+            void nativeStatus().then((info) => {
+                if (!info || !nativeOn) return;
+                applyNative(info);
+            });
+            return;
+        }
         if (isStreamReciter(state.reciterId)) {
             if (!state.playing) return;
-            if (nativeOn) {
-                // Once a second is enough for a progress bar, and the service answers with the
-                // real position even while the page is not the one playing.
-                void nativeStatus().then((info) => {
-                    if (!info || !nativeOn) return;
-                    if (!info.playing && state.playing) set({ playing: false });
-                    set({ pos: info.positionMs / 1000, length: info.durationMs / 1000 });
-                });
-                return;
-            }
             set({ pos: streamOf().position() });
             return;
         }
@@ -324,18 +367,13 @@ function startTicker() {
 }
 
 onNativeAudio((info) => {
-    if (!nativeOn) return;
-    if (!info.length) {
-        nativeOn = false;
-        set({ playing: false, pos: 0 });
-        return;
-    }
-    set({ playing: info.playing, pos: info.positionMs / 1000, length: info.durationMs / 1000 });
+    applyNative(info);
 });
 
 let loadSeq = 0;
 
 async function loadCurrent(autoplay: boolean) {
+    if (nativeOn) return;
     if (isStreamReciter(state.reciterId)) return;
     const seq = (loadSeq += 1);
     const active = ensure();
@@ -371,6 +409,7 @@ async function loadCurrent(autoplay: boolean) {
 // moves at that same moment, so the ayah number and the line follow the sound with no gap.
 async function armNext() {
     const active = player;
+    if (nativeOn) return;
     if (isStreamReciter(state.reciterId)) return;
     if (!active || !state.playing) return;
     const surah = state.surah;
@@ -445,6 +484,18 @@ export async function playSurah(surah = state.surah, reciterId = state.reciterId
         }
         return;
     }
+    // Ayah by ayah goes to the same service: a queue of the surah's ayah files, so the sound and
+    // the notification keep going with the app closed, and the page follows the service's index.
+    if (nativeAudioAvailable()) {
+        const count = SURAHS[safeSurah - 1]?.count ?? 0;
+        const tracks = count > 0 ? nativeAyahQueue(safeSurah, reciterId, 1, count, 1) : [];
+        if (tracks.length > 0 && playNativeQueue(tracks, 0)) {
+            nativeOn = true;
+            set({ loading: false, playing: true, pos: 0, length: 0 });
+            startTicker();
+            return;
+        }
+    }
     syncTiming();
     await loadCurrent(true);
 }
@@ -452,6 +503,12 @@ export async function playSurah(surah = state.surah, reciterId = state.reciterId
 /** Resume exactly where it stopped: the buffer keeps its offset, so this is not a restart. */
 export async function resume() {
     unlockAudio();
+    if (nativeOn) {
+        startTicker();
+        set({ playing: true, error: false });
+        nativeToggle();
+        return;
+    }
     if (isStreamReciter(state.reciterId)) {
         if (nativeOn) {
             // The service still holds the file; the press only tells it to carry on.
@@ -469,6 +526,19 @@ export async function resume() {
         set({ playing: true, error: false });
         streamOf().resume();
         return;
+    }
+    // Inside the phone the first press starts the service from the ayah he is on, so the sound
+    // survives the app being put away and the notification appears with it.
+    if (nativeAudioAvailable()) {
+        const count = SURAHS[state.surah - 1]?.count ?? 0;
+        const from = Math.min(Math.max(1, state.ayah), Math.max(1, count));
+        const tracks = count > 0 ? nativeAyahQueue(state.surah, state.reciterId, from, count, 1) : [];
+        if (tracks.length > 0 && playNativeQueue(tracks, 0)) {
+            nativeOn = true;
+            startTicker();
+            set({ playing: true, error: false, loading: false });
+            return;
+        }
     }
     const active = ensure();
     startTicker();
@@ -533,6 +603,17 @@ export async function playRange(
     set({ surah: safeSurah, reciterId, ayah: start, playing: true, error: false, repeatTotal: total, repeatDone: 0 });
     announce();
     startTicker();
+    // The run and its repeats are laid out in the queue itself, so the service plays exactly what
+    // the page would have played and the ayah number comes back with every track.
+    if (nativeAudioAvailable()) {
+        const tracks = nativeAyahQueue(safeSurah, reciterId, start, end, total);
+        if (tracks.length > 0 && playNativeQueue(tracks, 0)) {
+            nativeOn = true;
+            set({ loading: false, playing: true, pos: 0, length: 0 });
+            startTicker();
+            return;
+        }
+    }
     syncTiming();
     await loadCurrent(true);
 }
@@ -577,7 +658,8 @@ export async function selectSurah(surah = state.surah, reciterId = state.reciter
     set({ surah: safeSurah, reciterId, ayah: 1, playing: false, error: false, pos: 0, offset: 0, length: 0, total: 0 });
     announce();
     syncTiming();
-    await loadCurrent(false);
+    // With the service in play the file is fetched when he presses play, not while choosing.
+    if (!nativeAudioAvailable()) await loadCurrent(false);
 }
 
 export async function nextSurah() {

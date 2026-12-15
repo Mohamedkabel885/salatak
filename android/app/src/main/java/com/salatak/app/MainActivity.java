@@ -81,7 +81,17 @@ public class MainActivity extends BridgeActivity {
     // parts/Mushaf.tsx, and the two change together.
     private static final long HOLD_MS = 250;
     private static final float HOLD_SLIP_DP = 28f;
-    private static final float TURN_SLIP_DP = 8f;
+    // How far a finger has to travel before the page starts following it. At 8dp a thumb that
+    // merely rolled on the glass became a turn and killed the long press; 14dp is past a tap's
+    // own wobble and still short enough that a real swipe feels immediate.
+    private static final float TURN_SLIP_DP = 14f;
+    // A release only turns the page when the drag went somewhere: either most of the way across,
+    // or a short, fast flick of at least this far. Anything smaller springs back.
+    private static final float TURN_COMMIT_DP = 56f;
+    private static final float TURN_FLICK_SPEED = 0.9f;
+    // One gesture, one page. Once the page has turned, everything the same finger does until it
+    // comes up is ignored: no second turn, no second release, nothing.
+    private boolean turnedThisGesture = false;
 
     private float downX;
     private float downY;
@@ -155,23 +165,27 @@ public class MainActivity extends BridgeActivity {
             holdArmed = true;
             dragging = false;
             scrolling = false;
+            turnedThisGesture = false;
             dragProgress = 0;
             trace.setLength(0);
             noteTrace("اللمسة وصلت");
             holdHandler.removeCallbacks(holdFire);
             holdHandler.postDelayed(holdFire, HOLD_MS);
         } else if (action == MotionEvent.ACTION_MOVE) {
+            if (turnedThisGesture) {
+                return super.dispatchTouchEvent(event);
+            }
             float dx = event.getX() - downX;
             float dy = event.getY() - downY;
             if (!dragging && !scrolling) {
-                if (Math.abs(dx) > dp(TURN_SLIP_DP) && Math.abs(dx) > Math.abs(dy)) {
+                if (Math.abs(dx) > dp(TURN_SLIP_DP) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
                     // Sideways: this is a page turn, not a press.
                     dragging = true;
                     holdHandler.removeCallbacks(holdFire);
                     holdArmed = false;
                     lastTurnCall = 0;
                     noteTrace("سحب");
-                } else if (Math.abs(dy) > dp(TURN_SLIP_DP) && Math.abs(dy) >= Math.abs(dx)) {
+                } else if (Math.abs(dy) > dp(TURN_SLIP_DP) && Math.abs(dy) >= Math.abs(dx) * 1.5f) {
                     // Up and down: the page scrolls, and nothing here is a gesture of ours.
                     scrolling = true;
                     holdHandler.removeCallbacks(holdFire);
@@ -205,7 +219,13 @@ public class MainActivity extends BridgeActivity {
                         : 360f;
                 float travelled = Math.abs(dx);
                 float speed = travelled / Math.max(1, System.currentTimeMillis() - downAt);
-                boolean commit = Math.abs(dragProgress) > 0.45 || (speed > 0.35f && travelled > dp(24));
+                // A page turns on a deliberate drag: either past a third of the width, or a real
+                // flick that carried the finger at least TURN_COMMIT_DP. A slow nudge of a few
+                // millimetres never turns it, and neither does the wobble inside a press.
+                boolean far = Math.abs(dragProgress) > 0.33f;
+                boolean flick = speed > TURN_FLICK_SPEED && travelled > dp(TURN_COMMIT_DP);
+                boolean commit = travelled > dp(TURN_COMMIT_DP) && (far || flick);
+                if (commit) turnedThisGesture = true;
                 noteTrace(commit ? "تقليب" : "رجوع");
                 runJs("(function(){try{window.__salatakTurnRelease&&window.__salatakTurnRelease(" + (commit ? "1" : "0") + ")}catch(e){}})()", null);
                 dragging = false;

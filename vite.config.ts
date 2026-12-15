@@ -42,6 +42,19 @@ export default defineConfig({
         ],
     },
     build: {
+        // Same split as the site: the reader takes the page text only, and the fold index that
+        // search needs stays out of the way until search is opened.
+        rollupOptions: {
+            output: {
+                manualChunks(id: string) {
+                    if (id.includes('/data/pages')) return 'mushaf-pages';
+                    if (id.includes('/data/quranFold') || id.includes('/lib/quranSearch')) return 'quran-search';
+                    // The small modules the search index borrows belong to everyone else too.
+                    if (id.includes('/lib/quran.ts') || id.includes('/data/quran.ts') || id.includes('/data/pageIndex')) return 'quran-core';
+                    return undefined;
+                },
+            },
+        },
         outDir: here('./dist'),
         emptyOutDir: true,
         target: 'es2020',

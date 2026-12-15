@@ -109,7 +109,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٩٤';
+const APP_VERSION = 'نسخة ١٩٦';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = {
@@ -1027,13 +1027,18 @@ export function App() {
         const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
             .requestIdleCallback;
         let handle = 0;
+        let timer = 0;
         const go = () => loadTafsir();
-        if (idle) handle = idle(go, { timeout: 1500 });
-        else handle = window.setTimeout(go, 700);
+        // Not before the reader is on screen: an idle slot right after mount arrives while the
+        // page is still painting, and a 2.4 MB parse there is felt as a stall on the first page.
+        timer = window.setTimeout(() => {
+            if (idle) handle = idle(go, { timeout: 2000 });
+            else go();
+        }, 1200);
         return () => {
+            window.clearTimeout(timer);
             const cancel = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
             if (idle && cancel) cancel(handle);
-            else window.clearTimeout(handle);
         };
     }, [path, tafsir, tafsirBusy]);
 
@@ -2862,7 +2867,7 @@ export function App() {
 
             <audio ref={iqamaRef} preload="auto" />
 
-            <audio ref={wavesRef} src={preAdhanSrc} preload="auto" />
+            <audio ref={wavesRef} src={preAdhanSrc} preload="none" />
 
             <audio ref={duaRef} src="/audio/adhan-dua.mp3" preload="none" onEnded={() => {
                 duaPlaying.current = false;

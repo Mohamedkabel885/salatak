@@ -13,6 +13,9 @@
         <meta name="apple-mobile-web-app-title" content="صلاتك" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <!-- The mushaf face is the one font the first mushaf page cannot draw without. Asking for
+             it here starts the download with the HTML instead of after the stylesheet is parsed. -->
+        <link rel="preload" href="../fonts/UthmanicHafs1Ver18.ttf" as="font" type="font/ttf" crossorigin />
         <link rel="manifest" href="manifest.webmanifest" />
         <link rel="icon" href="favicon.ico" sizes="any" />
         <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16.png" />

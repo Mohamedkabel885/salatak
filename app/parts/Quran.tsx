@@ -194,6 +194,7 @@ export function QuranReader({
     const [ring, setRing] = useState<number[]>(() => ringAround(page));
     const sideEls = useRef(new Map<number, HTMLDivElement>());
     const sideOf = (dir: 1 | -1) => sideEls.current.get(page + dir) ?? null;
+    const lastReleaseAt = useRef(0);
     const dragTurn = useRef<{
         dir: 1 | -1;
         page: number;
@@ -449,6 +450,9 @@ export function QuranReader({
     useEffect(() => {
         const holder = window as unknown as Record<string, unknown>;
         holder.__salatakTurn = (progress: number) => {
+            // A release just finished: the moves the phone had already queued behind it belong to
+            // the gesture that turned, not to a new one, so they cannot turn a second page.
+            if (performance.now() - lastReleaseAt.current < 260) return;
             const signed = Number(progress) || 0;
             const d = dragTurn.current;
             if (!d) {
@@ -462,7 +466,10 @@ export function QuranReader({
             }
             moveTurn(Math.abs(signed));
         };
-        holder.__salatakTurnRelease = (commit: number) => releaseTurn(Boolean(commit));
+        holder.__salatakTurnRelease = (commit: number) => {
+            lastReleaseAt.current = performance.now();
+            releaseTurn(Boolean(commit));
+        };
         holder.__salatakOpenHeld = () => openHeld();
         holder.__salatakOpenPageAyah = () => openPageAyah();
         return () => {

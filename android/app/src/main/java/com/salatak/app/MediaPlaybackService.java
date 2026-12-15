@@ -56,6 +56,10 @@ public class MediaPlaybackService extends Service {
     private final List<Track> queue = new ArrayList<>();
     private int index = 0;
     private MediaPlayer player;
+    // The next file is prepared while this one plays, so ayah after ayah has no silence between
+    // them. It is only swapped in once it is ready; anything else falls back to a fresh start.
+    private MediaPlayer pending;
+    private int pendingIndex = -1;
     private MediaSession session;
     private AudioManager audio;
     private boolean playing;
@@ -189,9 +193,38 @@ public class MediaPlaybackService extends Service {
             mp.start();
             playing = true;
             publish();
+            armNext();
         });
         player.setOnCompletionListener((mp) -> {
-            // The page asked for a queue, so the next surah follows without the app being open.
+            // The page asked for a queue, so the next track follows without the app being open.
+            // When it was already prepared, it starts in the same breath and the ayah after an
+            // ayah has no silence in between.
+            if (pending != null && pendingIndex == index + 1) {
+                MediaPlayer ready = pending;
+                pending = null;
+                int readyAt = pendingIndex;
+                pendingIndex = -1;
+                try {
+                    mp.release();
+                } catch (Exception ignored) {
+                    // the finished player is going away either way
+                }
+                player = ready;
+                index = readyAt;
+                prepared = true;
+                positionMs = 0;
+                durationMs = durationOf(ready);
+                try {
+                    ready.start();
+                    playing = true;
+                    startForeground(NOTE_ID, buildNotification());
+                    publish();
+                    armNext();
+                    return;
+                } catch (Exception notReady) {
+                    playing = false;
+                }
+            }
             if (index + 1 < queue.size()) playIndex(index + 1);
             else stopAll();
         });
@@ -208,6 +241,47 @@ public class MediaPlaybackService extends Service {
             AlarmStore.noteError(this, "audio: " + error.getMessage());
             stopAll();
         }
+    }
+
+    /** Prepares the following file while the current one plays, so the gap between them is zero. */
+    private void armNext() {
+        releasePending();
+        final int at = index + 1;
+        if (at >= queue.size()) return;
+        try {
+            MediaPlayer next = new MediaPlayer();
+            next.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+            next.setOnErrorListener((mp, what, extra) -> true);
+            next.setDataSource(this, Uri.parse(queue.get(at).url));
+            pending = next;
+            pendingIndex = at;
+            next.prepareAsync();
+        } catch (Exception error) {
+            releasePending();
+        }
+    }
+
+    private int durationOf(MediaPlayer mp) {
+        try {
+            return mp.getDuration();
+        } catch (Exception unknown) {
+            return 0;
+        }
+    }
+
+    private void releasePending() {
+        if (pending != null) {
+            try {
+                pending.release();
+            } catch (Exception ignored) {
+                // already gone
+            }
+            pending = null;
+        }
+        pendingIndex = -1;
     }
 
     private void pause() {
@@ -257,6 +331,7 @@ public class MediaPlaybackService extends Service {
     private void stopAll() {
         playing = false;
         prepared = false;
+        releasePending();
         releasePlayer();
         queue.clear();
         if (audio != null) audio.abandonAudioFocus(focus);
@@ -271,6 +346,7 @@ public class MediaPlaybackService extends Service {
     }
 
     private void releasePlayer() {
+        releasePending();
         if (player != null) {
             try {
                 player.stop();
