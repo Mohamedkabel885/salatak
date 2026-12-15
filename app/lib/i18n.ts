@@ -331,6 +331,7 @@ export type Strings = {
     preAdhanMute: string;
     noticeHide: string;
     exactOff: string;
+    exactRow: string;
     adhanFailedState: string;
     overlayRow: string;
     dlNeedsApp: string;
@@ -758,10 +759,11 @@ export const STRINGS: Record<Lang, Strings> = {
         iqamaIn: 'باقي',
         iqamaBody: 'الإقامة دلوقتي.',
         onWord: 'على',
-        preAdhanHint: 'قبل الأذان · بيشتغل والتطبيق مفتوح',
+        preAdhanHint: 'قبل الأذان · بيشتغل والتطبيق مقفول',
         preAdhanMute: 'إسكات',
         noticeHide: 'إخفاء',
-        exactOff: 'المنبهات الدقيقة مقفولة على الموبايل، فالأذان ممكن يتأخر.',
+        exactOff: 'المنبهات الدقيقة مقفولة على الموبايل، فالمنبه ممكن يتأخر. دوس على «مقفول» وسمح بيها.',
+        exactRow: 'منبهات دقيقة',
         adhanFailedState: 'الأذان مش قادر يشتغل. جرّب تفتح التطبيق مرة، ولو فضل كده قوللي.',
         overlayRow: 'شاشة الأذان فوق التطبيقات',
         dlNeedsApp: 'التنزيل بيشتغل لما تفتح التطبيق لوحده',
@@ -1202,10 +1204,11 @@ export const STRINGS: Record<Lang, Strings> = {
         iqamaIn: 'In',
         iqamaBody: 'The iqama is now.',
         onWord: 'until',
-        preAdhanHint: 'Before the adhan · works while the app is open',
+        preAdhanHint: 'Before the adhan · works with the app closed',
         preAdhanMute: 'Silence',
         noticeHide: 'Hide',
-        exactOff: 'Exact alarms are off on this phone, so the adhan may arrive late.',
+        exactOff: 'Exact alarms are off on this phone, so an alarm may arrive late. Tap "off" and allow them.',
+        exactRow: 'Exact alarms',
         adhanFailedState: 'The adhan could not play. Open the app once; if it keeps happening, tell me.',
         overlayRow: 'Adhan screen over other apps',
         dlNeedsApp: 'Downloads work when the app is opened directly',

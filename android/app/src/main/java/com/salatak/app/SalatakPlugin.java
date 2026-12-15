@@ -151,7 +151,12 @@ public class SalatakPlugin extends Plugin {
         JSObject status = new JSObject();
         status.put("ignoring", ignoring);
         status.put("notifications", notifications);
-        status.put("exact", AlarmStore.exactAllowed(getContext()));
+        boolean exact = AlarmStore.exactAllowed(getContext());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager exactManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            exact = exact && exactManager != null && exactManager.canScheduleExactAlarms();
+        }
+        status.put("exact", exact);
         status.put("scheduled", AlarmStore.count(getContext()));
         status.put("adhanError", AlarmStore.lastError(getContext()));
         status.put("overlay", Settings.canDrawOverlays(getContext()));
@@ -253,6 +258,30 @@ public class SalatakPlugin extends Plugin {
     }
 
     /** Opens the system screen that grants the battery exemption, straight on this app's row. */
+    /** The screen that lets this app set exact alarms. Android 12 and later refuse without it. */
+    @PluginMethod
+    public void requestExact(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            } catch (Exception ignored) {
+                // a phone without that screen falls through to the app's own settings page
+                try {
+                    Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    fallback.setData(Uri.parse("package:" + getContext().getPackageName()));
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(fallback);
+                } catch (Exception ignoredToo) {
+                    // nothing left to open; the row on the screen still says it is off
+                }
+            }
+        }
+        call.resolve();
+    }
+
     @PluginMethod
     public void requestIgnoreBattery(PluginCall call) {
         Context context = getContext();

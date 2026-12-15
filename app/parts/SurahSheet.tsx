@@ -183,7 +183,10 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
                             <p className="sh-section">{lang === 'ar' ? 'في الآيات' : 'In the ayahs'}</p>
                             {found.hits.map((hit) => (
                                 <div key={`a${hit.surah}:${hit.ayah}`} className="sh-row is-ayah">
-                                    <span className="sh-badge">{arabicNumber(hit.surah)}</span>
+                                    {/* The ayah number, not the surah: the surah name is written
+                                        on the line under it, and the number he wants to see here is
+                                        where the ayah falls in it. */}
+                                    <span className="sh-badge">{arabicNumber(hit.ayah)}</span>
                                     <button
                                         type="button"
                                         className="sh-main"

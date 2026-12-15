@@ -22,7 +22,7 @@ public final class AlarmStore {
     private static final String KEY_ERROR = "adhan_error";
     private static final String KEY_TRACE = "holdTrace";
     private static final int BASE_REQUEST = 1100;
-    public static final int MAX_ALARMS = 24;
+    public static final int MAX_ALARMS = 80;
 
     private AlarmStore() {
     }
@@ -94,7 +94,7 @@ public final class AlarmStore {
             if (at <= now + 1000L) {
                 continue;
             }
-            PendingIntent pending = pendingFor(context, slot, item.optString("label", ""), item.optString("adhan", ""));
+            PendingIntent pending = pendingFor(context, slot, item.optString("label", ""), item.optString("adhan", ""), at);
             Intent show = new Intent(context, MainActivity.class);
             PendingIntent showIntent = PendingIntent.getActivity(
                     context, BASE_REQUEST + slot, show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -125,11 +125,13 @@ public final class AlarmStore {
         }
     }
 
-    private static PendingIntent pendingFor(Context context, int slot, String label, String adhan) {
+    private static PendingIntent pendingFor(Context context, int slot, String label, String adhan, long at) {
         Intent intent = new Intent(context, AlarmReceiver.class);
         intent.setAction(AlarmReceiver.ACTION_ALARM);
         intent.putExtra("label", label);
         intent.putExtra("adhan", adhan);
+        // The time it was meant for, so a sound that arrives late can say so.
+        intent.putExtra("at", at);
         return PendingIntent.getBroadcast(
                 context, BASE_REQUEST + slot, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }

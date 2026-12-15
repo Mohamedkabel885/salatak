@@ -19,6 +19,7 @@ type SalatakPlugin = {
     overlayStatus: () => Promise<{ allowed: boolean }>;
     requestOverlay: () => Promise<void>;
     requestIgnoreBattery: () => Promise<void>;
+    requestExact: () => Promise<void>;
     requestNotifications: () => Promise<void>;
     holdVolume: () => Promise<void>;
     releaseVolume: () => Promise<void>;
@@ -57,7 +58,7 @@ export function scheduleNativeAlarms(alarms: NativeAlarm[]): void {
     const api = plugin();
     if (!api) return;
     const soon = alarms.filter((item) => item.at > Date.now() - 60000).sort((a, b) => a.at - b.at);
-    void api.schedule({ alarms: soon.slice(0, 20) }).catch(() => undefined);
+    void api.schedule({ alarms: soon.slice(0, 70) }).catch(() => undefined);
 }
 
 export function cancelNativeAlarms(): void {
@@ -92,6 +93,13 @@ export async function nativePowerStatus(): Promise<NativePower | null> {
     } catch {
         return null;
     }
+}
+
+/** Opens the screen that allows exact alarms; without it every alarm can be hours late. */
+export function requestExactAlarms(): void {
+    const api = plugin();
+    if (!api || typeof api.requestExact !== 'function') return;
+    void api.requestExact().catch(() => undefined);
 }
 
 /** Opens the system screen that exempts the app from battery optimisation. */

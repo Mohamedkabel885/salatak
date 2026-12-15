@@ -43,6 +43,9 @@ public class AdhanService extends Service {
     /** Whether a sound is playing right now, for a screen that came up late and needs to know. */
     public static volatile boolean RINGING = false;
     private static final String CHANNEL = "salatak_adhan";
+    // A new id on purpose: a channel keeps the sound and importance it was made with, so the old
+    // silent reminder channel could never be turned into a ringing one.
+    private static final String REMINDER_CHANNEL = "salatak_reminder_v2";
     private static final int REMINDER_ID = 4102;
     private static final int NOTIFICATION_ID = 7101;
 
@@ -63,6 +66,10 @@ public class AdhanService extends Service {
     private BroadcastReceiver volumeWatch;
     // The dua that follows the adhan, when the build ships one and he has it switched on.
     private String dua;
+    // The reminder before the prayer: it rings like the adhan but carries the notice words, and no
+    // dua follows it.
+    private boolean reminder;
+    private String noteText;
     private boolean playingDua;
     // Turning the phone face down stops the adhan, like the stop button and the volume keys.
     private SensorManager sensors;
@@ -197,12 +204,20 @@ public class AdhanService extends Service {
         String label = intent != null ? intent.getStringExtra("label") : null;
         String adhan = intent != null ? intent.getStringExtra("adhan") : null;
         String text = intent != null ? intent.getStringExtra("text") : null;
-        // A reminder before the prayer is not an adhan: one quiet notification, no screen, no
-        // sound, and the service goes away as soon as the notification is up.
-        if ((adhan == null || adhan.isEmpty()) && text != null && !text.isEmpty()) {
+        long due = intent != null ? intent.getLongExtra("at", 0L) : 0L;
+        // A reminder before the prayer rings from here like the adhan, with the words it carries:
+        // the same sound, the same stop button, the same volume keys and face down stop. When the
+        // phone hands it over long after its time, the notice says it is late.
+        boolean isReminder = text != null && !text.isEmpty();
+        if (isReminder && (adhan == null || adhan.isEmpty())) {
+            // Nothing to play: the notice still goes up rather than the reminder vanishing.
             showReminder(label, text);
             return START_NOT_STICKY;
         }
+        this.reminder = isReminder;
+        this.noteText = isReminder && due > 0L && System.currentTimeMillis() - due > 5L * 60000L
+                ? "فات · " + text
+                : text;
         this.label = label;
         this.dua = intent != null ? intent.getStringExtra("dua") : null;
         this.playingDua = false;
@@ -213,7 +228,7 @@ public class AdhanService extends Service {
         // Over whatever he had open, but only once he has allowed it: without that the system
         // refuses an activity started from here, and the notification's full screen intent still
         // brings the same screen up when the phone is locked.
-        if (Settings.canDrawOverlays(this)) {
+        if (!isReminder && Settings.canDrawOverlays(this)) {
             Intent over = new Intent(this, AdhanActivity.class);
             over.putExtra("label", label);
             over.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -223,23 +238,21 @@ public class AdhanService extends Service {
                 // the notification is still there with its own stop button
             }
         }
-        if (adhan != null && !adhan.isEmpty()) {
-            holdVolumeKeys();
-            watchFaceDown();
-            play(adhan);
-        }
+        holdVolumeKeys();
+        watchFaceDown();
+        play(adhan);
         return START_STICKY;
     }
 
     /** The reminder notification: the words the page would show, and nothing else. */
     private void showReminder(String label, String text) {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        String channel = "salatak_reminder";
+        String channel = REMINDER_CHANNEL;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
             NotificationChannel note = new NotificationChannel(
                     channel,
                     "تذكير قبل الصلاة",
-                    NotificationManager.IMPORTANCE_LOW);
+                    NotificationManager.IMPORTANCE_HIGH);
             note.setSound(null, null);
             manager.createNotificationChannel(note);
         }
@@ -392,11 +405,14 @@ public class AdhanService extends Service {
 
     private Notification buildNotification() {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        String channelId = reminder ? REMINDER_CHANNEL : CHANNEL;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL,
-                    "الأذان",
+                    channelId,
+                    reminder ? "تذكير قبل الصلاة" : "الأذان",
                     NotificationManager.IMPORTANCE_HIGH);
+            // The sound is the service's own player, not the channel's: a channel sound would ring
+            // a second time and would not stop with the stop button.
             channel.setSound(null, null);
             manager.createNotificationChannel(channel);
         }
@@ -412,17 +428,20 @@ public class AdhanService extends Service {
         PendingIntent stopIntent = PendingIntent.getBroadcast(
                 this, 2, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         // One answer to an adhan: stop it. Nothing here offers to play it again.
-        return new NotificationCompat.Builder(this, CHANNEL)
+        NotificationCompat.Builder built = new NotificationCompat.Builder(this, channelId)
                 .setContentTitle(label == null || label.isEmpty() ? "الصلاة" : label)
-                .setContentText("حان وقت الصلاة")
+                .setContentText(reminder && noteText != null ? noteText : "حان وقت الصلاة")
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(reminder && noteText != null ? noteText : "حان وقت الصلاة"))
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setCategory(reminder ? NotificationCompat.CATEGORY_REMINDER : NotificationCompat.CATEGORY_ALARM)
                 .setOngoing(true)
                 .setContentIntent(openIntent)
-                .setFullScreenIntent(fullIntent, true)
-                .addAction(0, "إيقاف", stopIntent)
-                .build();
+                .addAction(0, "إيقاف", stopIntent);
+        // The full screen belongs to the adhan; a reminder that takes the phone over fifteen
+        // minutes early would be in the way of whatever he is reading.
+        if (!reminder) built.setFullScreenIntent(fullIntent, true);
+        return built.build();
     }
 
     /** Tells the full screen that came up over the app that there is nothing left to show. */
@@ -447,6 +466,8 @@ public class AdhanService extends Service {
         // an adhan that ran to its end.
         playingDua = false;
         dua = null;
+        reminder = false;
+        noteText = null;
         releaseFaceDown();
         RINGING = false;
         tellScreen();

@@ -22,6 +22,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         service.putExtra("adhan", intent.getStringExtra("adhan"));
         service.putExtra("dua", intent.getStringExtra("dua"));
         service.putExtra("text", intent.getStringExtra("text"));
+        service.putExtra("at", intent.getLongExtra("at", 0L));
         ContextCompat.startForegroundService(context, service);
     }
 }

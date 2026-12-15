@@ -57,6 +57,7 @@ import {
     ADHAN_DUA_FILE,
     nativePowerStatus,
     requestBatteryExemption,
+    requestExactAlarms,
     requestNotificationPermission,
     requestOverlayPermission,
     scheduleNativeAlarms,
@@ -106,7 +107,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٨٢';
+const APP_VERSION = 'نسخة ١٨٣';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = {
@@ -501,6 +502,34 @@ export function App() {
         [nextDay.y, nextDay.m, nextDay.d, coords.lat, coords.lng, tz, method.id, asrFactor, offsets],
     );
 
+    // The phone's alarms are set once and then have to carry the days the app is not opened. A
+    // week of times is worked out here from the same numbers the page uses, so a closed app still
+    // gets the reminder and the adhan tomorrow morning instead of waiting for a launch.
+    const ALARM_DAYS = 7;
+    // The window is handed over again every hour, so the alarm that has just gone is dropped and
+    // the far end of the week stays filled without waiting for the next launch.
+    const alarmHour = Math.floor(now / 3600000);
+    const alarmDays = useMemo(() => {
+        const base = Date.UTC(today.y, today.m - 1, today.d);
+        const list: ReturnType<typeof scheduleFor>[] = [];
+        for (let i = 0; i < ALARM_DAYS; i += 1) {
+            const day = new Date(base + i * 86400000);
+            list.push(
+                withOffsets(
+                    scheduleFor(
+                        { y: day.getUTCFullYear(), m: day.getUTCMonth() + 1, d: day.getUTCDate() },
+                        coords,
+                        tz,
+                        method,
+                        asrFactor,
+                    ),
+                ),
+            );
+        }
+        return list;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [today.y, today.m, today.d, coords.lat, coords.lng, tz, method.id, asrFactor, offsets]);
+
     const occasions = useMemo(
         () => upcomingOccasions(today, tz),
         [today.y, today.m, today.d, tz],
@@ -710,19 +739,25 @@ export function App() {
     useEffect(() => {
         const adhan = adhanOn && alertMode !== 'tone' ? adhanFileFor(muezzinId) : '';
         const dua = adhan && adhanDua ? ADHAN_DUA_FILE : '';
-        const alarms = PRAYER_KEYS.flatMap((key) => {
-            const cfg = remindEach[key] ?? { on: remindOn, lead: 15 };
-            const at = schedule.instants[key];
-            const list = [{ at, label: prayerLabel(key), adhan, dua }];
-            if (cfg.on && cfg.lead > 0) {
-                // The reminder the phone posts on its own, in the same words the page uses.
-                const text = `${t.iqamaIn} ${lang === 'ar' ? arabicNumber(cfg.lead) : cfg.lead} ${t.minWord} ${t.onWord} ${prayerLabel(key)}`;
-                list.push({ at: at - cfg.lead * 60000, label: prayerLabel(key), adhan: '', dua: '', text });
-            }
-            return list;
-        });
+        // Every day in the window, not just today: the phone keeps these while the app is closed.
+        const alarms = alarmDays.flatMap((day) =>
+            PRAYER_KEYS.flatMap((key) => {
+                const cfg = remindEach[key] ?? { on: remindOn, lead: 15 };
+                const at = day.instants[key];
+                const list = [{ at, label: prayerLabel(key), adhan, dua }];
+                if (cfg.on && cfg.lead > 0) {
+                    // The reminder rings from the service with the clip he chose, and carries the
+                    // same words the page uses. The path has no leading slash: the service reads
+                    // it straight out of the APK's assets.
+                    const text = `${t.iqamaIn} ${lang === 'ar' ? arabicNumber(cfg.lead) : cfg.lead} ${t.minWord} ${t.onWord} ${prayerLabel(key)}`;
+                    list.push({ at: at - cfg.lead * 60000, label: prayerLabel(key), adhan: preAdhanSrc.replace(/^\/+/, ''), dua: '', text });
+                }
+                return list;
+            }),
+        );
         scheduleNativeAlarms(alarms);
-    }, [schedule, remindOn, remindEach, adhanOn, alertMode, muezzinId, adhanDua, lang, t]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [alarmDays, alarmHour, remindOn, remindEach, adhanOn, alertMode, muezzinId, adhanDua, lang, t, preAdhanSrc]);
 
     // The wird nudge: once a day, at the time he set, while the page is open.
     const firedWird = useRef('');
@@ -2264,6 +2299,14 @@ export function App() {
                     <span className="sal-per-name">{t.powerRow}</span>
                     <FileButton compact variant="secondary" onClick={() => requestBatteryExemption()}>
                         {powerState.ignoring ? t.powerOn : t.powerOff}
+                    </FileButton>
+                </div>
+            ) : null}
+            {powerState ? (
+                <div className="sal-per-row">
+                    <span className="sal-per-name">{t.exactRow}</span>
+                    <FileButton compact variant="secondary" onClick={() => requestExactAlarms()}>
+                        {powerState.exact === false ? t.powerOff : t.powerOn}
                     </FileButton>
                 </div>
             ) : null}
