@@ -67,7 +67,8 @@ import {
     setNativeSurface,
 } from './lib/nativeAlarms';
 import { PRE_ADHAN_TONE_VOLUME, preAdhanToneFile, type PreAdhanTone } from './lib/preAdhanSound';
-import { checkForUpdate, installUpdate, updateAvailable } from './lib/updates';
+import { checkForUpdate, installUpdate, updateAvailable, type InstallProgress } from './lib/updates';
+import { progressLabel } from './lib/updateLabel';
 import { Wird, type WirdCell } from './parts/Wird';
 import { TASBIH_TARGETS, type TasbihState } from './parts/Tasbih';
 import { Counter, type CounterState } from './parts/Counter';
@@ -109,12 +110,15 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٩٦';
+const APP_VERSION = 'نسخة ١٩٧';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = {
     stage: 'checking' | 'downloading' | 'paused' | 'restarted' | 'installing' | 'allow' | 'failed' | 'done';
     pct: number | null;
+    /** What has arrived and how big the file is, when the answer said. */
+    bytes?: number;
+    total?: number;
 };
 
 function quranCardIcon(kind: string) {
@@ -230,7 +234,7 @@ export function App() {
     const [updateSheet, setUpdateSheet] = useState(false);
     const [aboutUpdate, setAboutUpdate] = useState<AboutUpdate | null>(null);
     const [updateSeen, setUpdateSeen] = useStored('update.seen.v1', {} as Record<string, string>);
-    const [updatePct, setUpdatePct] = useState<number | null>(null);
+    const [updateProgress, setUpdateProgress] = useState<InstallProgress | null>(null);
     const [updateChecked, setUpdateChecked] = useState(false);
     const [detailOpen, setDetailOpen] = useState(false);
     const [adhanOn, setAdhanOn, adhanSaved] = useStored('adhan.on.v1', true);
@@ -1638,9 +1642,14 @@ export function App() {
                     {t.updateLine} <bdi dir="ltr">{update?.versionName ?? ''}</bdi>
                 </p>
                 <p className="sal-hint">{t.updatePermission}</p>
-                {updatePct !== null ? (
+                {updateProgress ? (
                     <p className="sal-hint">
-                        <bdi dir="ltr">{lang === 'ar' ? arabicNumber(Math.round(updatePct * 100)) : Math.round(updatePct * 100)}%</bdi>
+                        <bdi dir="ltr">
+                            {(() => {
+                                const shown = progressLabel(updateProgress);
+                                return `${lang === 'ar' ? arabicNumber(shown.pct) : shown.pct}%`;
+                            })()}
+                        </bdi>
                     </p>
                 ) : null}
                 <div className="sal-callout-actions">
@@ -1649,8 +1658,8 @@ export function App() {
                         variant="primary"
                         onClick={() => {
                             if (!update) return;
-                            setUpdatePct(0);
-                            installUpdate(update.apk, setUpdatePct);
+                            setUpdateProgress({ stage: 'downloading', fraction: null, bytes: 0, total: 0 });
+                            installUpdate(update.apk, setUpdateProgress, undefined, update.size);
                         }}
                     >
                         {t.updateNow}
@@ -2656,9 +2665,12 @@ export function App() {
                     setAboutUpdate({
                         stage: keepRestart ? 'restarted' : progress.stage === 'installing' ? 'installing' : progress.stage,
                         pct: progress.fraction,
+                        bytes: progress.bytes,
+                        total: progress.total,
                     });
                 },
                 found.info.sha256,
+                found.info.size,
             );
             if (result.started) setAboutUpdate({ stage: 'installing', pct: null });
             else if (result.needsPermission) setAboutUpdate({ stage: 'allow', pct: null });
@@ -2673,7 +2685,8 @@ export function App() {
             aboutUpdate.stage === 'restarted');
     // One number drives both the word and the bar, so they can never disagree: the percentage in
     // the text is the same integer the bar's width is built from.
-    const aboutPct = aboutUpdate && aboutUpdate.pct !== null ? Math.round(aboutUpdate.pct * 100) : null;
+    const aboutShown = aboutUpdate ? progressLabel({ stage: aboutUpdate.stage as InstallProgress['stage'], fraction: aboutUpdate.pct, bytes: aboutUpdate.bytes ?? 0, total: aboutUpdate.total ?? 0 }) : null;
+    const aboutPct = aboutShown ? aboutShown.pct : null;
     const aboutReady = aboutPct !== null && aboutPct >= 100;
     const checkUpdateRow = updateAvailable() ? (
         <div className={`sal-per-row sal-per-row-update${aboutBusy ? ' is-busy' : ''}`}>
@@ -2692,7 +2705,9 @@ export function App() {
                     <span className="sal-upd-line">
                         {aboutReady
                             ? t.updateReady
-                            : `${updateStageWord(aboutUpdate.stage)}${aboutPct !== null ? ` ${lang === 'ar' ? arabicNumber(aboutPct) : aboutPct}%` : ''}`}
+                            : `${updateStageWord(aboutUpdate.stage)}${
+                                  ` ${lang === 'ar' ? arabicNumber(aboutShown ? aboutShown.pct : 0) : aboutShown ? aboutShown.pct : 0}%`
+                              }`}
                     </span>
                     {aboutReady ? null : (
                         <span className="sal-upd-bar">

@@ -6,7 +6,7 @@ import { downloadApk, sha256, toBase64 } from './apkDownload';
 
 const VERSION_URL = 'https://mohamedkabel885.github.io/salatak/version.json';
 
-export type UpdateInfo = { versionCode: number; versionName: string; apk: string; sha256?: string };
+export type UpdateInfo = { versionCode: number; versionName: string; apk: string; sha256?: string; size?: number };
 
 type InstallResult = { started?: boolean; needsPermission?: boolean; failed?: boolean };
 
@@ -54,6 +54,7 @@ export async function publishedVersion(): Promise<UpdateInfo | null> {
             versionName: typeof data.versionName === 'string' ? data.versionName : String(data.versionCode),
             apk: data.apk,
             sha256: typeof data.sha256 === 'string' ? data.sha256.toLowerCase() : undefined,
+            size: Number(data.size) > 0 ? Number(data.size) : undefined,
         };
     } catch {
         return null;
@@ -69,21 +70,20 @@ export async function checkForUpdate(): Promise<{ info: UpdateInfo; installed: n
     return { info: theirs, installed: mine.versionCode };
 }
 
-export type InstallProgress = {
-    stage: 'downloading' | 'paused' | 'restarted' | 'checking' | 'installing';
-    /** 0..1, or null while the size is still unknown. */
-    fraction: number | null;
-};
+export type { UpdateProgress as InstallProgress } from './updateLabel';
 
 /**
  * Downloads the APK ourselves, resuming from whatever the last attempt left on the device, checks
  * it is whole (and matches the published checksum when the site gives one), then hands it to the
  * installer. A cut connection pauses it instead of starting over.
  */
+import type { UpdateProgress } from './updateLabel';
+
 export async function installUpdate(
     url: string,
-    onProgress?: (progress: InstallProgress) => void,
+    onProgress?: (progress: UpdateProgress) => void,
     expectedSha256?: string,
+    knownSize?: number,
 ): Promise<InstallResult> {
     const api = plugin();
     if (!api) return { failed: true };
@@ -110,14 +110,19 @@ export async function installUpdate(
                 },
             },
             onChunk: (chunk) => hash.update(chunk),
+            knownTotal: Number(knownSize) > 0 ? Number(knownSize) : undefined,
             onReport: (report) => {
+                const total = Number(report.total) || 0;
+                const bytes = Number(report.bytes) || 0;
                 onProgress?.({
                     stage: report.stage,
-                    fraction: report.total > 0 ? Math.min(1, report.bytes / report.total) : null,
+                    fraction: total > 0 ? Math.min(1, bytes / total) : null,
+                    bytes,
+                    total,
                 });
             },
         });
-        onProgress?.({ stage: 'checking', fraction: 1 });
+        onProgress?.({ stage: 'checking', fraction: 1, bytes: 0, total: 0 });
         if (result.total > 0 && result.bytes !== result.total) {
             await api.resetPartial();
             return { failed: true };
@@ -128,7 +133,7 @@ export async function installUpdate(
             await api.resetPartial();
             return { failed: true };
         }
-        onProgress?.({ stage: 'installing', fraction: 1 });
+        onProgress?.({ stage: 'installing', fraction: 1, bytes: 0, total: 0 });
         const installed = await api.installPartial();
         if (installed && installed.failed) {
             await api.resetPartial();

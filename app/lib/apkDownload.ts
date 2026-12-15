@@ -191,6 +191,8 @@ export type DownloadOptions = {
     /** Called after every piece, for the checksum. */
     onChunk?: (chunk: Uint8Array) => void;
     signal?: { aborted: boolean };
+    /** The size the site published, used until the response says its own. */
+    knownTotal?: number;
 };
 
 /**
@@ -198,9 +200,11 @@ export type DownloadOptions = {
  * is whole. A dropped connection pauses it and it carries on by itself when the network returns.
  */
 export async function downloadApk(url: string, options: DownloadOptions): Promise<DownloadResult> {
-    const { store, onReport, onChunk, signal } = options;
+    const { store, onReport, onChunk, signal, knownTotal } = options;
     let bytes = await store.size();
-    let total = 0;
+    // The size the site published is a usable total from the first frame; the response's own
+    // length replaces it as soon as it arrives, because that is the file actually being sent.
+    let total = Number(knownTotal) > 0 ? Number(knownTotal) : 0;
     let attempt = 0;
 
     const report = (stage: DownloadStage) => onReport?.({ stage, bytes, total });
@@ -233,7 +237,8 @@ export async function downloadApk(url: string, options: DownloadOptions): Promis
             throw new Error(`update download failed: ${response.status}`);
         }
 
-        total = totalFromHeaders(response.headers, bytes);
+        const fromHeaders = totalFromHeaders(response.headers, bytes);
+        if (fromHeaders > 0) total = fromHeaders;
         report('downloading');
 
         if (!response.body) {
