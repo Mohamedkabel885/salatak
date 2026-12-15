@@ -3509,6 +3509,41 @@ body { overflow-x: clip; }
        drift apart while the download is reporting quickly. */
 }
 
+/* A search result in the Quran text: a card of its own, the ayah inside it, then where it is.
+   Same hairline, radius and surface the rest of the app's cards use, so it belongs to the page. */
+.sh-row.is-ayah {
+    align-items: flex-start;
+    margin: 10px 0;
+    padding: 12px 13px;
+    border: 1px solid var(--ds-hairline);
+    border-bottom: 1px solid var(--ds-hairline);
+    border-radius: 16px;
+    background: var(--ds-background-1);
+}
+.sh-row.is-ayah + .sh-row.is-ayah { margin-top: 10px; }
+.sh-row.is-ayah:active { background: color-mix(in srgb, var(--ds-teal) 8%, var(--ds-background-1)); }
+.sh-row.is-ayah .sh-meta {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid var(--ds-hairline);
+    width: 100%;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--ds-ink-3);
+    font-size: 12px;
+}
+.sh-row.is-ayah .sh-main { flex-direction: column; align-items: stretch; gap: 4px; text-align: start; }
+.sh-ayah-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 13.5px;
+    line-height: 1.85;
+    color: var(--ds-ink);
+}
+
 /* The two ways back into the mushaf, at the top of the reader: where he stopped, and the ayat he
    kept. They are chips, not a bar, so they read as part of the page header. */
 .qur-jump {

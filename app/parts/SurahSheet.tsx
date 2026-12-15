@@ -118,7 +118,7 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
 
     const needle = fold(query);
     const found = useMemo(() => {
-        if (!search || needle.length < 2) return { hits: [], total: 0 };
+        if (!search || needle.length < 2) return { hits: [], total: 0, ms: 0 };
         return search.search(query, 20);
     }, [search, needle, query]);
     const rows = useMemo(() => {
@@ -182,7 +182,7 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
                         <>
                             <p className="sh-section">{lang === 'ar' ? 'في الآيات' : 'In the ayahs'}</p>
                             {found.hits.map((hit) => (
-                                <div key={`a${hit.surah}:${hit.ayah}`} className="sh-row">
+                                <div key={`a${hit.surah}:${hit.ayah}`} className="sh-row is-ayah">
                                     <span className="sh-badge">{arabicNumber(hit.surah)}</span>
                                     <button
                                         type="button"
@@ -191,13 +191,14 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
                                             onGoAyah?.(hit.surah, hit.ayah);
                                         }}
                                     >
-                                        <span className="sh-name">
-                                            {search ? search.surahName(hit.surah) : ''}
-                                            <span className="sh-ayah-n">
-                                                {lang === 'ar' ? 'آية' : 'ayah'} {arabicNumber(hit.ayah)}
-                                            </span>
+                                        <span className="sh-ayah-text" dir="rtl">
+                                            {hit.text}
                                         </span>
                                         <span className="sh-meta">
+                                            {search ? search.surahName(hit.surah) : ''}
+                                            <span className="sh-dot">·</span>
+                                            {lang === 'ar' ? 'آية' : 'ayah'} {arabicNumber(hit.ayah)}
+                                            <span className="sh-dot">·</span>
                                             {lang === 'ar' ? 'صفحة' : 'page'} {arabicNumber(hit.page)}
                                         </span>
                                     </button>
@@ -210,11 +211,16 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
                                         : `${found.total} results, first ${found.hits.length} shown`}
                                 </p>
                             ) : null}
-                            <p className="sh-section">{lang === 'ar' ? 'السور' : 'Surahs'}</p>
+                            {rows.length && rows.length !== SURAHS.length ? (
+                                <p className="sh-section">{lang === 'ar' ? 'السور' : 'Surahs'}</p>
+                            ) : null}
                         </>
                     ) : null}
+                    {tab === 'surah' && needle && !found.hits.length && !rows.length ? (
+                        <p className="sh-hint">{lang === 'ar' ? 'مفيش نتائج' : 'No results'}</p>
+                    ) : null}
                     {tab === 'surah'
-                        ? rows.map((item) => {
+                        ? (needle && !found.hits.length && !rows.length ? [] : rows).map((item) => {
                               return (
                                   <div key={item.n} className={page === firstPageOfSurah(item.n) ? 'sh-row is-here' : 'sh-row'}>
                                       <span className="sh-badge">{arabicNumber(item.n)}</span>

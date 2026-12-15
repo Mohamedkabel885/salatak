@@ -1,0 +1,1 @@
+import{a as i}from"./mushaf-data-CU8u-msy.js";const h=Array.from({length:114},()=>[]);let a=1,f=[];i.forEach(s=>{s.l.forEach(c=>{c.forEach(r=>{if(typeof r=="string"){if(r.charCodeAt(0)===35){(r[1]==="h"||r[1]==="b")&&(a=Number(r.slice(2)));return}f.push(r);return}h[a-1][r-1]=f.join(" "),f=[]})})});const t=h;export{t as AYAHS};
