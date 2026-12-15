@@ -17,164 +17,6 @@ import { playAyah, reciterOf, stopAyah, useAyahPlayback } from '../lib/ayahPlaye
 // itself to the screen width instead, which is why there is no size control any more.
 const SIZES = [21, 25, 29, 34, 40];
 
-function fold(text: string) {
-    return text
-        .replace(/[\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, '')
-        // The Uthmani spelling leaves out the long alef in many words (ٱلصَّٰبِرِينَ is written
-        // with a superscript alef), so a word typed the normal way never matched. Drop the alef
-        // from both sides and what he types lines up with what the page prints.
-        .replace(/[\u0623\u0625\u0622\u0671\u0627]/g, '')
-        .replace(/\u0649/g, '\u064a')
-        .replace(/\u0629/g, '\u0647')
-        .replace(/[\u0624\u0626]/g, '\u0621')
-        .trim()
-        .toLowerCase();
-}
-
-type Hit = { s: number; a: number; t: string };
-
-let HITS: Hit[] | null = null;
-
-// The whole Quran folded once, the first time he searches. 6236 verses, a few milliseconds.
-function ayahIndex() {
-    if (HITS) return HITS;
-    const out: Hit[] = [];
-    AYAHS.forEach((surah, si) => {
-        surah.forEach((text, ai) => {
-            out.push({ s: si + 1, a: ai + 1, t: fold(text || '') });
-        });
-    });
-    HITS = out;
-    return out;
-}
-
-type ListProps = {
-    s: Strings;
-    lang: Lang;
-    page: number;
-    onOpen: (surah: number) => void;
-    onOpenAyah: (surah: number, ayah: number) => void;
-};
-
-export function SurahList({ s, lang, page, onOpen, onOpenAyah }: ListProps) {
-    const [query, setQuery] = useState('');
-    const needle = fold(query);
-    const rows = useMemo(() => {
-        if (!needle) return SURAHS;
-        return SURAHS.filter((item) => {
-            if (String(item.n) === needle) return true;
-            if (fold(item.name).includes(needle)) return true;
-            return item.en.toLowerCase().includes(needle);
-        });
-    }, [needle]);
-
-    const hits = useMemo(() => {
-        if (needle.length < 2) return [];
-        const words = needle.split(' ').filter(Boolean);
-        const out: Hit[] = [];
-        for (const entry of ayahIndex()) {
-            let all = true;
-            for (const word of words) {
-                if (entry.t.indexOf(word) === -1) {
-                    all = false;
-                    break;
-                }
-            }
-            if (all) {
-                out.push(entry);
-                if (out.length >= 40) break;
-            }
-        }
-        return out;
-    }, [needle]);
-
-    const last = SURAHS[PAGE_INFO[page - 1].surah - 1];
-
-    return (
-        <div className="qur-list">
-            <NavLink to="/quran/read" className="qur-continue" onClick={() => onOpen(last.n)}>
-                <span className="qur-continue-kicker">{s.continueReading}</span>
-                <span className="qur-continue-row">
-                    <span className="qur-continue-name">{last.name}</span>
-                    <span className="qur-continue-meta">
-                        {s.pageWord} {lang === 'ar' ? arabicNumber(page) : page}
-                    </span>
-                    <span className="qur-continue-go" aria-hidden="true">
-                        <svg viewBox="0 0 16 16" focusable="false">
-                            <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                    </span>
-                </span>
-            </NavLink>
-
-            <label className="qur-search">
-                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" className="qur-search-icon">
-                    <circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                    <path d="M13.4 13.4 17 17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
-                <input
-                    type="search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder={s.searchQuran}
-                    aria-label={s.searchQuran}
-                />
-            </label>
-            {hits.length ? (
-                <div className="qur-hits">
-                    <p className="qur-hits-title">
-                        {s.searchAyahs} · {hits.length}
-                    </p>
-                    <ul className="qur-hits-list">
-                        {hits.map((hit) => (
-                            <li key={`${hit.s}:${hit.a}`}>
-                                <NavLink to="/quran/read" className="qur-hit" onClick={() => onOpenAyah(hit.s, hit.a)}>
-                                    <span className="qur-hit-ref">
-                                        {SURAHS[hit.s - 1].name} · {s.ayahsWord} {arabicNumber(hit.a)}
-                                    </span>
-                                    <span className="qur-hit-text">{AYAHS[hit.s - 1][hit.a - 1]}</span>
-                                </NavLink>
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-            ) : needle.length >= 2 ? (
-                <p className="sal-hint">{s.searchNoAyahs}</p>
-            ) : null}
-
-            {rows.length ? (
-                <ul className="qur-surahs">
-                    {rows.map((item) => (
-                        <li key={item.n}>
-                            <NavLink to="/quran/read" className="qur-surah" onClick={() => onOpen(item.n)}>
-                                <span className="qur-surah-num">{lang === 'ar' ? arabicNumber(item.n) : item.n}</span>
-                                <span className="qur-surah-body">
-                                    <span className="qur-surah-name">{item.name}</span>
-                                    <span className="qur-surah-meta">
-                                        {lang === 'ar' ? (item.place === 'makkah' ? s.makkah : s.madinah) : item.en}
-                                        <span className="qur-dot">·</span>
-                                        {lang === 'ar' ? arabicNumber(item.count) : item.count} {s.ayahsWord}
-                                        <span className="qur-dot">·</span>
-                                        {s.pageWord} {lang === 'ar' ? arabicNumber(firstPageOfSurah(item.n)) : firstPageOfSurah(item.n)}
-                                    </span>
-                                </span>
-                                <span className="qur-surah-go" aria-hidden="true">
-                                    <svg viewBox="0 0 16 16" focusable="false">
-                                        <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                </span>
-                            </NavLink>
-                        </li>
-                    ))}
-                </ul>
-            ) : (
-                <p className="sal-hint">{s.noMatch}</p>
-            )}
-
-            <Caption>{s.quranSourceNote}</Caption>
-        </div>
-    );
-}
 
 type ReaderProps = {
     s: Strings;
@@ -224,6 +66,8 @@ export function QuranReader({
 }: ReaderProps) {
     const [selected, setSelected] = useState<{ surah: number; ayah: number } | null>(null);
     const [sheet, setSheet] = useState(false);
+    // The ayah search has its own button in the reader's bar; the header opens the list alone.
+    const [searchSheet, setSearchSheet] = useState(false);
     const [marksOpen, setMarksOpen] = useState(false);
     const [tap, setTap] = useState<{ surah: number; from: number; to: number } | null>(null);
     // The ayah he picked keeps its band after the sheet closes, so the selection stays visible
@@ -714,6 +558,13 @@ export function QuranReader({
                     </svg>
                     {s.surahList}
                 </button>
+                <button type="button" className="qur-tool" onClick={() => setSearchSheet(true)}>
+                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                        <circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                        <path d="M10.3 10.3 14 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                    </svg>
+                    {s.searchQuran}
+                </button>
 
                 <div className="qur-modes" role="group" aria-label={s.quranHeading}>
                     <button
@@ -938,6 +789,24 @@ export function QuranReader({
                     setTap({ surah: surahNumber, from: ayahNumber, to: ayahNumber });
                 }}
                 onRemove={onToggleMark}
+            />
+            <SurahSheet
+                lang={lang}
+                open={searchSheet}
+                mode="search"
+                onClose={() => setSearchSheet(false)}
+                page={page}
+                onGoPage={(target) => {
+                    onPage(target);
+                    setSearchSheet(false);
+                }}
+                onGoAyah={(surahNumber, ayahNumber) => {
+                    // Land on the ayah itself: the page it sits on, with the ayah marked, the same
+                    // way a saved ayah opens from the marks sheet.
+                    onPage(pageOfAyah(surahNumber, ayahNumber));
+                    setSearchSheet(false);
+                    setTap({ surah: surahNumber, from: ayahNumber, to: ayahNumber });
+                }}
             />
             <SurahSheet
                 lang={lang}
