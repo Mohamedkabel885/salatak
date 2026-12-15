@@ -20,6 +20,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         service.setAction(AdhanService.ACTION_START);
         service.putExtra("label", intent.getStringExtra("label"));
         service.putExtra("adhan", intent.getStringExtra("adhan"));
+        service.putExtra("dua", intent.getStringExtra("dua"));
         ContextCompat.startForegroundService(context, service);
     }
 }

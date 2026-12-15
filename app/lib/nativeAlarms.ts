@@ -4,7 +4,10 @@ import { MUEZZINS } from './adhan';
 // out for the page, so the adhan and the reminder arrive with the app closed. In the browser
 // there is no plugin, and every call here does nothing at all.
 
-type NativeAlarm = { at: number; label: string; adhan: string };
+type NativeAlarm = { at: number; label: string; adhan: string; dua?: string };
+
+/** The dua after the adhan. It ships at this path or it does not play at all. */
+export const ADHAN_DUA_FILE = '/audio/adhan-dua.mp3';
 
 type SalatakPlugin = {
     schedule: (options: { alarms: NativeAlarm[] }) => Promise<void>;

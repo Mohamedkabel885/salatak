@@ -55,6 +55,7 @@ import { FastTracker, Tracker } from './parts/Tracker';
 import { Sheet } from './parts/Sheet';
 import {
     adhanFileFor,
+    ADHAN_DUA_FILE,
     nativePowerStatus,
     requestBatteryExemption,
     requestNotificationPermission,
@@ -105,7 +106,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٧٥';
+const APP_VERSION = 'نسخة ١٧٦';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -239,6 +240,9 @@ export function App() {
         }
     };
     const [muezzinId, setMuezzinId, muezzinSaved] = useStored('adhan.voice.v1', 'mishary');
+    // The dua after the adhan is its own sound and its own switch: it plays only when a real clip
+    // ships with the build, and only if he wants it.
+    const [adhanDua, setAdhanDua] = useStored('adhan.dua.v1', false);
     const [adhanVol, setAdhanVol] = useStored('adhan.vol.v1', 0.8);
     const [alertMode, setAlertMode] = useStored('alert.mode.v1', 'adhan' as 'adhan' | 'tone');
     const [iqama, setIqama, iqamaSaved] = useStored('iqama.v1', { on: false, min: 5 });
@@ -707,17 +711,18 @@ export function App() {
     // to Android so they arrive with the app closed. In the browser this does nothing.
     useEffect(() => {
         const adhan = adhanOn && alertMode !== 'tone' ? adhanFileFor(muezzinId) : '';
+        const dua = adhan && adhanDua ? ADHAN_DUA_FILE : '';
         const alarms = PRAYER_KEYS.flatMap((key) => {
             const cfg = remindEach[key] ?? { on: remindOn, lead: 15 };
             const at = schedule.instants[key];
-            const list = [{ at, label: prayerLabel(key), adhan }];
+            const list = [{ at, label: prayerLabel(key), adhan, dua }];
             if (cfg.on && cfg.lead > 0) {
-                list.push({ at: at - cfg.lead * 60000, label: `${prayerLabel(key)}`, adhan: '' });
+                list.push({ at: at - cfg.lead * 60000, label: `${prayerLabel(key)}`, adhan: '', dua: '' });
             }
             return list;
         });
         scheduleNativeAlarms(alarms);
-    }, [schedule, remindOn, remindEach, adhanOn, alertMode, muezzinId]);
+    }, [schedule, remindOn, remindEach, adhanOn, alertMode, muezzinId, adhanDua]);
 
     // The wird nudge: once a day, at the time he set, while the page is open.
     const firedWird = useRef('');
@@ -2266,6 +2271,12 @@ export function App() {
                 value={muezzinId}
                 onChange={setMuezzinId}
             />
+            <div className="sal-per-row">
+                <span className="sal-per-name">{t.adhanDua}</span>
+                <FileButton compact variant="secondary" selected={adhanDua} onClick={() => setAdhanDua((on) => !on)}>
+                    {adhanDua ? t.on : t.off}
+                </FileButton>
+            </div>
             <div className="sal-per-row">
                 <span className="sal-per-name">{t.volLabel}</span>
                 <input

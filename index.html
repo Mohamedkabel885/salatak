@@ -1,35 +1,51 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <title>صلاتك</title>
-        <meta name="description" content="صلاتك: مواقيت الصلاة والقبلة والقرآن والأذكار في صفحة واحدة." />
-        <!-- The browser and the phone's status bar take the app's own paper, so the strip above
-             the title is the same colour as the page instead of a band of another colour. -->
+        <meta name="description" content="صلاتك (Salatak): مواقيت الصلاة والأذان والأذكار والقرآن، تشتغل من غير إنترنت بعد التنزيل." />
         <meta name="theme-color" content="#fbf6ea" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#171310" media="(prefers-color-scheme: dark)" />
         <meta name="theme-color" content="#fbf6ea" />
-        <meta name="apple-mobile-web-app-title" content="صلاتك" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="صلاتك" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <link rel="manifest" href="manifest.webmanifest" />
-        <link rel="icon" href="favicon.ico" sizes="any" />
-        <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16.png" />
-        <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
-        <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-        <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
-      <script type="module" crossorigin src="./assets/index-RBqoTaQq.js"></script>
-      <link rel="stylesheet" crossorigin href="./assets/index-B5mbJDEa.css">
+      <script type="module" crossorigin src="/assets/index-CkNx82zT.js"></script>
+      <link rel="modulepreload" crossorigin href="/assets/mushaf-data-Da8FkdCr.js">
+      <link rel="stylesheet" crossorigin href="/assets/index-C_i8HhW5.css">
     </head>
     <body>
-        <div id="root"></div>
+        <div id="root">
+            <div class="boot" aria-hidden="true">
+                <p class="boot-name">صلاتك</p>
+            </div>
+        </div>
         <style>
-            /* Painted before the app's own CSS and script arrive: the launcher splash gives way to
-               the app's own paper at once. There is no name screen in between any more, and the
-               colour here is the paper, so the handover never shows a black frame. */
+            /* Painted before the app's own CSS and script arrive, so the launcher splash gives way
+               to the app's own paper at once instead of holding the icon on screen. */
             html { background: #fbf6ea; }
             html[data-theme='dark'] { background: #171310; }
+            .boot {
+                position: fixed;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #fbf6ea;
+            }
+            html[data-theme='dark'] .boot { background: #171310; }
+            .boot-name {
+                margin: 0;
+                font-family: 'SF Arabic', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, sans-serif;
+                font-size: 26px;
+                font-weight: 700;
+                color: #0f5b46;
+            }
+            html[data-theme='dark'] .boot-name { color: #7fbcab; }
         </style>
         <script>
             (function () {
@@ -46,19 +62,9 @@
         <script>
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function () {
-                    navigator.serviceWorker
-                        .register('sw.js')
-                        .then(function () {
-                            return navigator.serviceWorker.ready;
-                        })
-                        .then(function (registration) {
-                            // Old build files sit in the same cache as the new ones; the worker
-                            // clears out the ones this build no longer asks for.
-                            if (registration.active) registration.active.postMessage('salatak:prune');
-                        })
-                        .catch(function () {
-                            /* the app still runs without a worker; it just needs the network */
-                        });
+                    navigator.serviceWorker.register('/sw.js').catch(function () {
+                        /* a page without a worker still runs; it just needs the network */
+                    });
                 });
             }
         </script>

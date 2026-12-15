@@ -86,6 +86,7 @@ export type Strings = {
     adhanHeading: string;
     adhanOn: string;
     adhanVoice: string;
+    adhanDua: string;
     adhanTest: string;
     adhanStop: string;
     adhanCredit: string;
@@ -506,6 +507,7 @@ export const STRINGS: Record<Lang, Strings> = {
         adhanHeading: 'الأذان',
         adhanOn: 'شغّل الأذان وقت كل صلاة',
         adhanVoice: 'صوت المؤذن',
+        adhanDua: 'الدعاء بعد الأذان',
         adhanTest: 'اسمع الأذان',
         adhanStop: 'وقّف',
         adhanCredit: 'تسجيلات الأذان من AlAdhan.com (cdn.aladhan.com)، كل تسجيل بصوت مؤذنه المكتوب.',
@@ -939,6 +941,7 @@ export const STRINGS: Record<Lang, Strings> = {
         adhanHeading: 'Adhan',
         adhanOn: 'Play the adhan at prayer time',
         adhanVoice: 'Muezzin',
+        adhanDua: 'Dua after the adhan',
         adhanTest: 'Play the adhan',
         adhanStop: 'Stop',
         adhanCredit: 'Adhan recordings from AlAdhan.com (cdn.aladhan.com), each one by the muezzin named.',

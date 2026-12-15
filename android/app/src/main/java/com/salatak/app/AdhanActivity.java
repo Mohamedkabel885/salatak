@@ -155,6 +155,21 @@ public class AdhanActivity extends Activity {
     }
 
     @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            // Caught here and not only in onKeyDown: this runs before the window hands the key on,
+            // so the press stops the adhan even if something else would have taken it first.
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                stopAdhan();
+                finish();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
             // Either volume key stops the adhan, the way it stops an alarm on any phone.

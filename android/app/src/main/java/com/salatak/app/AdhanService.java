@@ -7,7 +7,13 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.media.MediaPlayer;
 import android.media.VolumeProvider;
 import android.media.session.MediaSession;
@@ -45,8 +51,33 @@ public class AdhanService extends Service {
     private MediaSession session;
     // The prayer the adhan is for, kept so the notification can say it.
     private String label;
+    // The adhan plays on the alarm stream, so the phone's volume keys move the alarm volume and the
+    // system does not hand them to a media session at all. Watching the stream itself is what
+    // actually catches the press; the session below stays because it is the documented way and it
+    // does work where the system does route to it.
+    private BroadcastReceiver volumeWatch;
+    // The dua that follows the adhan, when the build ships one and he has it switched on.
+    private String dua;
+    private boolean playingDua;
 
     private void holdVolumeKeys() {
+        if (volumeWatch == null) {
+            volumeWatch = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null) return;
+                    int stream = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
+                    if (stream == AudioManager.STREAM_ALARM || stream == AudioManager.STREAM_MUSIC) {
+                        stopEverything();
+                    }
+                }
+            };
+            try {
+                registerReceiver(volumeWatch, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
+            } catch (Exception ignored) {
+                volumeWatch = null;
+            }
+        }
         if (session != null) return;
         session = new MediaSession(this, "SalatakAdhan");
         session.setActive(true);
@@ -67,6 +98,14 @@ public class AdhanService extends Service {
     }
 
     private void releaseVolumeKeys() {
+        if (volumeWatch != null) {
+            try {
+                unregisterReceiver(volumeWatch);
+            } catch (Exception ignored) {
+                // already gone
+            }
+            volumeWatch = null;
+        }
         if (session == null) return;
         session.setActive(false);
         session.release();
@@ -87,6 +126,8 @@ public class AdhanService extends Service {
         String label = intent != null ? intent.getStringExtra("label") : null;
         String adhan = intent != null ? intent.getStringExtra("adhan") : null;
         this.label = label;
+        this.dua = intent != null ? intent.getStringExtra("dua") : null;
+        this.playingDua = false;
         // A service that is up means an adhan is in progress, sound or no sound: the screen that
         // came up over the app stays while this is true.
         RINGING = true;
@@ -210,8 +251,18 @@ public class AdhanService extends Service {
                 mp.start();
                 refresh();
             });
-            // The adhan is over: the notification and the screen go with it.
-            player.setOnCompletionListener(mp -> stopEverything());
+            // The adhan is over. If a dua follows it, that plays next and everything closes when
+            // the dua ends; otherwise the notification and the screen go with the adhan.
+            player.setOnCompletionListener(mp -> {
+                if (!playingDua && dua != null && !dua.isEmpty()) {
+                    playingDua = true;
+                    String next = dua;
+                    // Off the player's own callback before that player is released.
+                    new Handler(Looper.getMainLooper()).post(() -> play(next));
+                    return;
+                }
+                stopEverything();
+            });
             player.setOnErrorListener((mp, what, extra) -> {
                 reportFailure("player error " + what);
                 return true;
@@ -276,6 +327,10 @@ public class AdhanService extends Service {
     }
 
     private void stopEverything() {
+        // Stopped by him, or by the volume keys: nothing follows. The dua is only what comes after
+        // an adhan that ran to its end.
+        playingDua = false;
+        dua = null;
         RINGING = false;
         tellScreen();
         releaseVolumeKeys();
