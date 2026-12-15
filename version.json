@@ -1,8 +1,8 @@
 {
-  "versionCode": 46,
-  "versionName": "1.46",
+  "versionCode": 47,
+  "versionName": "1.47",
   "apk": "https://github.com/Mohamedkabel885/salatak/releases/download/apk-latest/app-release.apk",
-  "builtAt": "2026-12-15T11:21:55Z",
-  "sha256": "3e19670ee52f8f99d1ec41317afd684cdb0d9db79909ce675d825cb7b18e5085",
-  "size": 20505136
+  "builtAt": "2026-12-15T11:28:40Z",
+  "sha256": "3378c3a4ca5b806124965fa3b2341112edaf567a292a413c9d70c880c93e002a",
+  "size": 20503699
 }
