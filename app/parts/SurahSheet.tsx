@@ -105,6 +105,44 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
     // The keyboard and the sheet. A box pinned to the height it had before the keyboard came up
     // pushed the field out of the visible area on the phone, and the system closed the keyboard
     // again the moment the field was not on screen. The sheet is left to size itself instead.
+    // A field that loses the keyboard on the phone and not in a browser cannot be chased from
+    // here. When the sheet is open and the field loses focus, the events that did it are shown in
+    // a small panel over the screen, so the next report carries the real cause instead of a guess.
+    const [diag, setDiag] = useState<string[] | null>(null);
+    useEffect(() => {
+        if (!open) return undefined;
+        const el = ref.current;
+        const input = el ? (el.querySelector('.sh-search') as HTMLInputElement | null) : null;
+        if (!input) return undefined;
+        const log: string[] = [];
+        const t0 = performance.now();
+        const at = () => String(Math.round(performance.now() - t0));
+        const onIn = () => {
+            log.push(`focus ${at()}`);
+        };
+        const onOut = () => {
+            const vv = (window as Window & { visualViewport?: VisualViewport }).visualViewport;
+            log.push(`blur ${at()}`);
+            log.push(`vh ${window.innerHeight} vv ${vv ? Math.round(vv.height) : '-'}`);
+            log.push(`active ${document.activeElement ? document.activeElement.tagName : '-'}`);
+            setDiag([...log].slice(-8));
+        };
+        const onResize = () => {
+            const vv = (window as Window & { visualViewport?: VisualViewport }).visualViewport;
+            log.push(`resize ${at()} vh ${window.innerHeight} vv ${vv ? Math.round(vv.height) : '-'}`);
+        };
+        input.addEventListener('focus', onIn);
+        input.addEventListener('blur', onOut);
+        window.addEventListener('resize', onResize);
+        const vv = (window as Window & { visualViewport?: VisualViewport }).visualViewport;
+        if (vv) vv.addEventListener('resize', onResize);
+        return () => {
+            input.removeEventListener('focus', onIn);
+            input.removeEventListener('blur', onOut);
+            window.removeEventListener('resize', onResize);
+            if (vv) vv.removeEventListener('resize', onResize);
+        };
+    }, [open, tab]);
     const settle = useCallback((text: string) => setQuery(text), []);
     const focusField = useCallback(() => undefined, []);
     const blurField = useCallback(() => undefined, []);
@@ -256,6 +294,13 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
                           ))}
                 </div>
             </div>
+            {diag ? (
+                <div className="sh-diag" onClick={() => setDiag(null)}>
+                    {diag.map((line, index) => (
+                        <span key={index}>{line}</span>
+                    ))}
+                </div>
+            ) : null}
         </dialog>
     );
 }
