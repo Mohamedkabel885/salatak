@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SURAHS } from '../data/quran';
 import { PAGE_INFO, TOTAL_PAGES, firstPageOfSurah } from '../lib/quran';
 import type { Lang } from '../lib/i18n';
@@ -102,9 +102,12 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
             else window.clearTimeout(handle);
         };
     }, [open]);
-    // The sheet keeps the height it opened at while the keyboard is coming up: a box that resizes
-    // with the keyboard lays its rows out again, and that relayout is what he saw as a blank beat.
-    const [frozen, setFrozen] = useState<number | null>(null);
+    // The keyboard and the sheet. A box pinned to the height it had before the keyboard came up
+    // pushed the field out of the visible area on the phone, and the system closed the keyboard
+    // again the moment the field was not on screen. The sheet is left to size itself instead.
+    const settle = useCallback((text: string) => setQuery(text), []);
+    const focusField = useCallback(() => undefined, []);
+    const blurField = useCallback(() => undefined, []);
 
     useEffect(() => {
         const el = ref.current;
@@ -139,10 +142,15 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
                 onClose();
             }}
             onClick={(event) => {
-                if (event.target === ref.current) onClose();
+                if (event.target !== ref.current) return;
+                // A tap that lands on the backdrop while the field has the keyboard up would close
+                // the sheet and take the keyboard with it. The field keeps the sheet open.
+                const active = document.activeElement;
+                if (active && active.classList.contains('sh-search')) return;
+                onClose();
             }}
         >
-            <div className="sh-in" style={frozen ? { height: frozen, maxHeight: frozen } : undefined}>
+            <div className="sh-in">
                 <div className="sh-grip" aria-hidden="true" />
                 <div className="sh-tabs" role="tablist">
                     <button
@@ -168,12 +176,9 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah }: Pr
                 {tab === 'surah' ? (
                     <SearchField
                         placeholder={lang === 'ar' ? 'ابحث عن آية أو سورة' : 'Search an ayah or surah'}
-                        onSettled={(text) => setQuery(text)}
-                        onFocus={() => {
-                            const box = ref.current?.querySelector('.sh-in') as HTMLElement | null;
-                            if (box) setFrozen(Math.round(box.getBoundingClientRect().height));
-                        }}
-                        onBlur={() => setFrozen(null)}
+                        onSettled={settle}
+                        onFocus={focusField}
+                        onBlur={blurField}
                     />
                 ) : null}
 

@@ -183,9 +183,20 @@ export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
                 setBusy(false);
             }
         };
-        draw();
+        // The sheet paints before the canvas work starts. The draw is one long synchronous stretch
+        // - font measuring, line breaking, drawing, then a PNG encode - and starting it in the same
+        // frame as the open kept the sheet off the screen for a second on a slow phone.
+        let frame = 0;
+        let timer = 0;
+        frame = window.requestAnimationFrame(() => {
+            timer = window.setTimeout(() => {
+                if (!cancelled) void draw();
+            }, 0);
+        });
         return () => {
             cancelled = true;
+            window.cancelAnimationFrame(frame);
+            window.clearTimeout(timer);
         };
     }, [open, snapshot, lang, s.ayahsWord]);
 
