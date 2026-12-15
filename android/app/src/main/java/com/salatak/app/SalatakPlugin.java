@@ -27,6 +27,7 @@ import android.util.Base64;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
+import java.lang.ref.WeakReference;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -47,6 +48,112 @@ public class SalatakPlugin extends Plugin {
     private static final int MAX_ALARMS = 24;
 
     private MediaSession holdSession;
+
+    /** The live plugin, so the playback service can hand the page what it is doing. */
+    private static WeakReference<SalatakPlugin> LIVE = new WeakReference<>(null);
+    /** The last state the service published, so a page that opens late is not blind. */
+    private static final JSONObject LAST_AUDIO = new JSONObject();
+
+    @Override
+    public void load() {
+        LIVE = new WeakReference<>(this);
+    }
+
+    /** Called by the playback service on every change: playing, paused, moved on, stopped. */
+    static void emitAudio(JSONObject state) {
+        try {
+            synchronized (LAST_AUDIO) {
+                java.util.Iterator<String> keys = state.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    LAST_AUDIO.put(key, state.opt(key));
+                }
+            }
+        } catch (Exception ignored) {
+            // the page still gets the event below
+        }
+        SalatakPlugin plugin = LIVE.get();
+        if (plugin == null) return;
+        JSObject data = new JSObject();
+        data.put("playing", state.optBoolean("playing"));
+        data.put("index", state.optInt("index"));
+        data.put("length", state.optInt("length"));
+        data.put("title", state.optString("title"));
+        data.put("subtitle", state.optString("subtitle"));
+        data.put("url", state.optString("url"));
+        data.put("positionMs", state.optInt("positionMs"));
+        data.put("durationMs", state.optInt("durationMs"));
+        plugin.notifyListeners("audioState", data);
+    }
+
+    /** Starts a queue of surahs in the service, so it plays with the app closed. */
+    @PluginMethod
+    public void audioPlay(PluginCall call) {
+        try {
+            JSArray queue = call.getArray("queue");
+            Integer index = call.getInt("index", 0);
+            Intent intent = new Intent(getContext(), MediaPlaybackService.class);
+            intent.setAction(MediaPlaybackService.ACTION_PLAY);
+            intent.putExtra("queue", queue != null ? queue.toString() : "[]");
+            intent.putExtra("index", index == null ? 0 : index);
+            ContextCompat.startForegroundService(getContext(), intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("audio: " + error.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void audioToggle(PluginCall call) {
+        send(MediaPlaybackService.ACTION_TOGGLE);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void audioStop(PluginCall call) {
+        send(MediaPlaybackService.ACTION_STOP);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void audioNext(PluginCall call) {
+        send(MediaPlaybackService.ACTION_NEXT);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void audioPrev(PluginCall call) {
+        send(MediaPlaybackService.ACTION_PREV);
+        call.resolve();
+    }
+
+    /** What the service is doing right now, for a page that has just come back. */
+    @PluginMethod
+    public void audioStatus(PluginCall call) {
+        JSObject out = new JSObject();
+        synchronized (LAST_AUDIO) {
+            out.put("playing", LAST_AUDIO.optBoolean("playing"));
+            out.put("index", LAST_AUDIO.optInt("index"));
+            out.put("length", LAST_AUDIO.optInt("length"));
+            out.put("title", LAST_AUDIO.optString("title"));
+            out.put("subtitle", LAST_AUDIO.optString("subtitle"));
+            out.put("url", LAST_AUDIO.optString("url"));
+            out.put("positionMs", LAST_AUDIO.optInt("positionMs"));
+            out.put("durationMs", LAST_AUDIO.optInt("durationMs"));
+        }
+        call.resolve(out);
+    }
+
+    private void send(String action) {
+        try {
+            Intent intent = new Intent(getContext(), MediaPlaybackService.class);
+            intent.setAction(action);
+            getContext().startService(intent);
+        } catch (Exception ignored) {
+            // a service that is not running has nothing to do
+        }
+    }
+
 
     /**
      * While the adhan plays inside the app (not the alarm), the volume keys still have to stop it.
@@ -85,6 +192,9 @@ public class SalatakPlugin extends Plugin {
         call.resolve();
     }
 
+    /** One request code of its own, outside the range the weekly list uses and cancels. */
+    private static final int TEST_REQUEST = 1900;
+
     @PluginMethod
     public void schedule(PluginCall call) {
         Context context = getContext();
@@ -106,6 +216,55 @@ public class SalatakPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("exact", exact);
         result.put("scheduled", list.length());
+        call.resolve(result);
+    }
+
+    /**
+     * The settings button: one alarm, thirty seconds out, through the same receiver and the same
+     * service as a real prayer. It is set on its own request code so it never disturbs the week of
+     * alarms already booked, and it reports what the phone allowed so the row can say why nothing
+     * came if nothing comes.
+     */
+    @PluginMethod
+    public void testAlert(PluginCall call) {
+        Context context = getContext();
+        int seconds = call.getInt("seconds", 30);
+        long at = System.currentTimeMillis() + Math.max(5, Math.min(120, seconds)) * 1000L;
+        boolean notifications = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifications = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        Intent intent = new Intent(context, AlarmReceiver.class);
+        intent.setAction(AlarmReceiver.ACTION_ALARM);
+        intent.putExtra("label", call.getString("label", ""));
+        intent.putExtra("adhan", call.getString("adhan", ""));
+        intent.putExtra("dua", call.getString("dua", ""));
+        // Empty on purpose: no text means the service takes the adhan path, which is the path the
+        // test is meant to prove.
+        intent.putExtra("text", "");
+        intent.putExtra("at", at);
+        PendingIntent pending = PendingIntent.getBroadcast(context, TEST_REQUEST, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent show = new Intent(context, MainActivity.class);
+        PendingIntent showIntent = PendingIntent.getActivity(context, TEST_REQUEST, show,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        boolean exact = true;
+        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (manager == null) {
+            call.reject("no alarm service");
+            return;
+        }
+        try {
+            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(at, showIntent), pending);
+        } catch (SecurityException refused) {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+            exact = false;
+        }
+        JSObject result = new JSObject();
+        result.put("at", at);
+        result.put("exact", exact);
+        result.put("notifications", notifications);
         call.resolve(result);
     }
 
@@ -158,6 +317,7 @@ public class SalatakPlugin extends Plugin {
         }
         status.put("exact", exact);
         status.put("scheduled", AlarmStore.count(getContext()));
+        status.put("next", AlarmStore.next(getContext()));
         status.put("adhanError", AlarmStore.lastError(getContext()));
         status.put("overlay", Settings.canDrawOverlays(getContext()));
         status.put("holdTrace", AlarmStore.trace(getContext()));

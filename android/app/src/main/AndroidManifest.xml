@@ -56,6 +56,12 @@
             android:name=".AdhanService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- The surah playing with the app closed: a queue, a session for the lock screen and the
+             headset buttons, and a notification that can pause and stop it. -->
+        <service
+            android:name=".MediaPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

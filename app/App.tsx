@@ -62,6 +62,7 @@ import {
     requestNotificationPermission,
     requestOverlayPermission,
     scheduleNativeAlarms,
+    testNativeAlert,
     setNativeModal,
     setNativeSurface,
 } from './lib/nativeAlarms';
@@ -108,7 +109,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٩٢';
+const APP_VERSION = 'نسخة ١٩٤';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = {
@@ -2306,6 +2307,7 @@ export function App() {
         />,
     );
 
+    const [testNote, setTestNote] = useState('');
     const settingsAdhanPage = settingsSubPage(<>
             {powerState ? (
                 <div className="sal-per-row">
@@ -2329,6 +2331,43 @@ export function App() {
             {powerState && powerState.adhanError ? (
                 <p className="sal-warn">{t.adhanFailedState}</p>
             ) : null}
+            {/* How many alarms are actually booked, and when the next one is due. A schedule that
+                came back empty shows a zero here instead of looking fine. */}
+            {powerState ? (
+                <p className="sal-hint">
+                    {lang === 'ar' ? 'المنبهات' : 'Alarms'}: {arabicNumber(powerState.scheduled ?? 0)}
+                    {powerState.next
+                        ? ` · ${lang === 'ar' ? 'الجاي' : 'next'} ${new Date(powerState.next).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}`
+                        : ''}
+                </p>
+            ) : null}
+            {powerState ? (
+                <div className="sal-per-row">
+                    <span className="sal-per-name">{lang === 'ar' ? 'جرّب التنبيه' : 'Test the alert'}</span>
+                    <FileButton
+                        compact
+                        variant="secondary"
+                        onClick={() => {
+                            void (async () => {
+                                const adhan = adhanOn && alertMode !== 'tone' ? adhanFileFor(muezzinId) : '';
+                                const dua = adhan && adhanDua ? ADHAN_DUA_FILE : '';
+                                const res = await testNativeAlert({
+                                    label: lang === 'ar' ? 'تنبيه تجريبي' : 'Test alert',
+                                    adhan,
+                                    dua,
+                                });
+                                if (!res) setTestNote(lang === 'ar' ? 'المتصفح مش بيدعم' : 'not in the app');
+                                else if (!res.notifications) setTestNote(lang === 'ar' ? 'الإشعارات مقفولة — ده سبب إن الأذان مش بيبان' : 'notifications are off');
+                                else if (!res.exact) setTestNote(lang === 'ar' ? 'اتحدد غير دقيق — فعّل المنبهات الدقيقة' : 'not exact');
+                                else setTestNote(lang === 'ar' ? 'بعد ٣٠ ثانية' : 'in 30s');
+                            })();
+                        }}
+                    >
+                        {lang === 'ar' ? 'جرّب' : 'Test'}
+                    </FileButton>
+                </div>
+            ) : null}
+            {testNote ? <p className="sal-hint">{testNote}</p> : null}
             {/* The last thing the hold went through, written by the wrapper. It is here so the next
                 failure is located instead of guessed, and it goes once the gesture is settled. */}
             {powerState && powerState.holdTrace ? <p className="sal-hint">{powerState.holdTrace}</p> : null}

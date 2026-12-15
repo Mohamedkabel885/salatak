@@ -15,7 +15,7 @@ type SalatakPlugin = {
     schedule: (options: { alarms: NativeAlarm[] }) => Promise<void>;
     cancel: () => Promise<void>;
     canScheduleExact: () => Promise<{ allowed: boolean }>;
-    status: () => Promise<{ ignoring: boolean; notifications: boolean; exact?: boolean; scheduled?: number; adhanError?: string; overlay?: boolean; holdTrace?: string }>;
+    status: () => Promise<{ ignoring: boolean; notifications: boolean; exact?: boolean; scheduled?: number; next?: number; adhanError?: string; overlay?: boolean; holdTrace?: string }>;
     overlayStatus: () => Promise<{ allowed: boolean }>;
     requestOverlay: () => Promise<void>;
     requestIgnoreBattery: () => Promise<void>;
@@ -36,6 +36,8 @@ export type NativePower = {
     /** False when the phone refused an exact alarm and the adhan will be late. */
     exact?: boolean;
     scheduled?: number;
+    /** When the nearest alarm still ahead is due, or 0 when none is booked. */
+    next?: number;
     adhanError?: string;
 };
 
@@ -59,6 +61,24 @@ export function scheduleNativeAlarms(alarms: NativeAlarm[]): void {
     if (!api) return;
     const soon = alarms.filter((item) => item.at > Date.now() - 60000).sort((a, b) => a.at - b.at);
     void api.schedule({ alarms: soon.slice(0, 70) }).catch(() => undefined);
+}
+
+export type NativeTest = { at: number; exact: boolean; notifications: boolean };
+
+/**
+ * The settings button: one alarm thirty seconds out, through the same receiver, service and sound
+ * as a real prayer. It comes back with what the phone allowed, so the row can name the reason when
+ * nothing arrives instead of leaving him guessing.
+ */
+export async function testNativeAlert(options: { label: string; adhan: string; dua: string }): Promise<NativeTest | null> {
+    const api = plugin() as (SalatakPlugin & { testAlert?: (input: { label: string; adhan: string; dua: string; seconds?: number }) => Promise<{ at?: number; exact?: boolean; notifications?: boolean }> }) | null;
+    if (!api || typeof api.testAlert !== 'function') return null;
+    try {
+        const state = await api.testAlert({ ...options, seconds: 30 });
+        return { at: Number(state?.at ?? 0), exact: Boolean(state?.exact), notifications: Boolean(state?.notifications) };
+    } catch {
+        return null;
+    }
 }
 
 export function cancelNativeAlarms(): void {
@@ -86,6 +106,7 @@ export async function nativePowerStatus(): Promise<NativePower | null> {
             notifications: Boolean(state?.notifications),
             exact: typeof state?.exact === 'boolean' ? state.exact : undefined,
             scheduled: typeof state?.scheduled === 'number' ? state.scheduled : undefined,
+            next: typeof state?.next === 'number' ? state.next : undefined,
             adhanError: typeof state?.adhanError === 'string' && state.adhanError ? state.adhanError : undefined,
             overlay: typeof state?.overlay === 'boolean' ? state.overlay : undefined,
             holdTrace: typeof state?.holdTrace === 'string' && state.holdTrace ? state.holdTrace : undefined,

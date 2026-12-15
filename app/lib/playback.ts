@@ -10,6 +10,14 @@ import { SURAHS } from '../data/quran';
 import { ayahAudioUrl, isStreamReciter, surahFileUrl, surahReciterOf } from './surahReciters';
 import { createStream, type StreamHooks, type StreamPlayer } from './surahStream';
 import { readStored, writeStored } from './store';
+import {
+    nativeAudioAvailable,
+    nativeStatus,
+    nativeStop,
+    nativeToggle,
+    onNativeAudio,
+    playNativeQueue,
+} from './nativeAudio';
 
 export type PlaybackState = {
     playing: boolean;
@@ -36,6 +44,9 @@ let player: AudioPlayer | null = null;
 // A reciter served as one file per surah (إسلام صبحي) runs on its own engine: ranges read from
 // the network, decoded chunk by chunk, chained so they sound like one recording.
 let stream: StreamPlayer | null = null;
+// True while the sound is the phone service's, not this page's.
+let nativeOn = false;
+
 function streamOf(): StreamPlayer {
     if (!stream) stream = createStream();
     return stream;
@@ -290,7 +301,18 @@ function startTicker() {
     if (ticker !== null) return;
     ticker = window.setInterval(() => {
         if (isStreamReciter(state.reciterId)) {
-            if (state.playing) set({ pos: streamOf().position() });
+            if (!state.playing) return;
+            if (nativeOn) {
+                // Once a second is enough for a progress bar, and the service answers with the
+                // real position even while the page is not the one playing.
+                void nativeStatus().then((info) => {
+                    if (!info || !nativeOn) return;
+                    if (!info.playing && state.playing) set({ playing: false });
+                    set({ pos: info.positionMs / 1000, length: info.durationMs / 1000 });
+                });
+                return;
+            }
+            set({ pos: streamOf().position() });
             return;
         }
         const current = player;
@@ -300,6 +322,16 @@ function startTicker() {
         set(patch);
     }, 250);
 }
+
+onNativeAudio((info) => {
+    if (!nativeOn) return;
+    if (!info.length) {
+        nativeOn = false;
+        set({ playing: false, pos: 0 });
+        return;
+    }
+    set({ playing: info.playing, pos: info.positionMs / 1000, length: info.durationMs / 1000 });
+});
 
 let loadSeq = 0;
 
@@ -382,6 +414,29 @@ export async function playSurah(surah = state.surah, reciterId = state.reciterId
     if (isStreamReciter(reciterId)) {
         player?.pause();
         set({ pos: 0, offset: 0, length: 0, total: 0, loading: true });
+        // Inside the phone the surah goes to the media service: it keeps playing with the app
+        // closed, and the notification can pause it. In a browser this is false and nothing below
+        // changes.
+        if (nativeAudioAvailable()) {
+            const reciter = surahReciterOf(reciterId);
+            const started = playNativeQueue(
+                [
+                    {
+                        url: surahFileUrl(reciter, safeSurah),
+                        title: SURAHS[safeSurah - 1].name,
+                        subtitle: reciter.ar,
+                    },
+                ],
+                0,
+            );
+            if (started) {
+                nativeOn = true;
+                set({ loading: false, playing: true });
+                startTicker();
+                return;
+            }
+        }
+        nativeOn = false;
         try {
             await streamOf().play(surahFileUrl(surahReciterOf(reciterId), safeSurah), 0, streamHooks);
             set({ loading: false });
@@ -398,6 +453,13 @@ export async function playSurah(surah = state.surah, reciterId = state.reciterId
 export async function resume() {
     unlockAudio();
     if (isStreamReciter(state.reciterId)) {
+        if (nativeOn) {
+            // The service still holds the file; the press only tells it to carry on.
+            startTicker();
+            set({ playing: true, error: false });
+            nativeToggle();
+            return;
+        }
         // A first press opens the file; a later one picks the sound up where it stopped.
         if (!streamOf().hasSource()) {
             await playSurah(state.surah, state.reciterId);
@@ -426,7 +488,8 @@ export async function resume() {
 
 export function pausePlayback() {
     set({ playing: false });
-    if (isStreamReciter(state.reciterId)) streamOf().pause();
+    if (nativeOn) nativeToggle();
+    else if (isStreamReciter(state.reciterId)) streamOf().pause();
     else player?.pause();
 }
 
@@ -436,7 +499,8 @@ export function stopPlayback() {
     rangeEnd = null;
     rangeStart = null;
     set({ playing: false, diag: readDiag() });
-    if (isStreamReciter(state.reciterId)) streamOf().pause();
+    if (nativeOn) nativeStop();
+    else if (isStreamReciter(state.reciterId)) streamOf().pause();
     else player?.pause();
 }
 

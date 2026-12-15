@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { playClip, stopClip } from './audioEngine';
 import { speakDhikr, stopSpeech } from './speech';
+import { nativeAudioAvailable, nativeStop, playNativeQueue } from './nativeAudio';
 
 export type AdhkarItem = { id: string; audio?: string; text: string };
 export type AdhkarPlayback = {
@@ -51,7 +52,14 @@ export function setCollection(id: string, name: string, list: AdhkarItem[]) {
     if (!state.playing) set({ categoryId: id, categoryLabel: name, total: list.length, index: 0, trackId: null });
 }
 
+// True while the collection is playing from the phone's media service.
+let nativeOn = false;
+
 function stopSound() {
+    if (nativeOn) {
+        nativeOn = false;
+        nativeStop();
+    }
     stopClip();
     stopSpeech();
 }
@@ -84,6 +92,20 @@ async function playAt(index: number) {
 export function startCollection(from = 0) {
     if (!items.length) return;
     stopSound();
+    // A collection where every dhikr has a recording goes to the phone's media service, so it
+    // keeps going with the app closed. One with a dhikr read by the device voice stays here: the
+    // voice lives in the page and cannot follow him out of the app.
+    if (nativeAudioAvailable() && items.every((item) => Boolean(item.audio))) {
+        const started = playNativeQueue(
+            items.map((item, position) => ({ url: item.audio ?? '', title: label, subtitle: String(position + 1) })),
+            Math.min(from, items.length - 1),
+        );
+        if (started) {
+            nativeOn = true;
+            set({ playing: true, categoryId, categoryLabel: label, index: from, total: items.length, trackId: items[from]?.id ?? null });
+            return;
+        }
+    }
     set({ playing: true, categoryId, categoryLabel: label, index: from, total: items.length, trackId: items[from]?.id ?? null });
     void playAt(from);
 }

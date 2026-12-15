@@ -201,6 +201,9 @@ public class AdhanService extends Service {
             stopEverything();
             return START_NOT_STICKY;
         }
+        // The adhan comes first: whatever he was listening to stops, and it does not come back on
+        // its own when the adhan ends.
+        MediaPlaybackService.stopQuietly(this);
         String label = intent != null ? intent.getStringExtra("label") : null;
         String adhan = intent != null ? intent.getStringExtra("adhan") : null;
         String text = intent != null ? intent.getStringExtra("text") : null;
@@ -224,7 +227,14 @@ public class AdhanService extends Service {
         // A service that is up means an adhan is in progress, sound or no sound: the screen that
         // came up over the app stays while this is true.
         RINGING = true;
-        startForeground(NOTIFICATION_ID, buildNotification());
+        // Android 13 refuses a foreground notification when he never allowed notifications, and a
+        // service that dies there takes the sound with it. The adhan still plays; the settings row
+        // says why no notice appeared.
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification());
+        } catch (Exception refused) {
+            AlarmStore.noteError(this, "الإشعارات مقفولة");
+        }
         // Over whatever he had open, but only once he has allowed it: without that the system
         // refuses an activity started from here, and the notification's full screen intent still
         // brings the same screen up when the phone is locked.

@@ -94,7 +94,7 @@ public final class AlarmStore {
             if (at <= now + 1000L) {
                 continue;
             }
-            PendingIntent pending = pendingFor(context, slot, item.optString("label", ""), item.optString("adhan", ""), at);
+            PendingIntent pending = pendingFor(context, slot, item);
             Intent show = new Intent(context, MainActivity.class);
             PendingIntent showIntent = PendingIntent.getActivity(
                     context, BASE_REQUEST + slot, show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -125,11 +125,30 @@ public final class AlarmStore {
         }
     }
 
-    private static PendingIntent pendingFor(Context context, int slot, String label, String adhan, long at) {
+    /** The nearest alarm still ahead, or 0 when nothing is set. The settings row shows it. */
+    public static long next(Context context) {
+        JSONArray alarms = load(context);
+        long now = System.currentTimeMillis();
+        long best = 0L;
+        for (int i = 0; i < alarms.length(); i += 1) {
+            JSONObject item = alarms.optJSONObject(i);
+            if (item == null) continue;
+            long at = item.optLong("at", 0L);
+            if (at > now && (best == 0L || at < best)) best = at;
+        }
+        return best;
+    }
+
+    private static PendingIntent pendingFor(Context context, int slot, JSONObject item) {
         Intent intent = new Intent(context, AlarmReceiver.class);
         intent.setAction(AlarmReceiver.ACTION_ALARM);
-        intent.putExtra("label", label);
-        intent.putExtra("adhan", adhan);
+        intent.putExtra("label", item.optString("label", ""));
+        intent.putExtra("adhan", item.optString("adhan", ""));
+        // The dua after the adhan and the reminder's own words travel with the alarm. Without them
+        // the service reads every alarm as an adhan and the reminder arrives with nothing to say.
+        intent.putExtra("dua", item.optString("dua", ""));
+        intent.putExtra("text", item.optString("text", ""));
+        long at = item.optLong("at", 0L);
         // The time it was meant for, so a sound that arrives late can say so.
         intent.putExtra("at", at);
         return PendingIntent.getBroadcast(
