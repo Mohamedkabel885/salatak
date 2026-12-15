@@ -56,6 +56,18 @@ export function AyahSheet({ s, lang, open, surah, from, to, marked, onClose, onR
         return () => window.clearTimeout(timer);
     }, [ack]);
     useEffect(() => setAck(false), [surah, from, to]);
+    // The sheet goes up on the frame of the press with its head alone; the ayah and the controls
+    // are laid out on the next one. Filling it in the same frame is what kept the whole sheet off
+    // the screen for a fifth of a second.
+    const [filled, setFilled] = useState(false);
+    useEffect(() => {
+        if (!open) {
+            setFilled(false);
+            return undefined;
+        }
+        const frame = window.requestAnimationFrame(() => setFilled(true));
+        return () => window.cancelAnimationFrame(frame);
+    }, [open, surah, from, to]);
     const name = surah ? SURAHS[surah - 1].name : '';
     const count = surah ? SURAHS[surah - 1].count : 1;
     const verses = surah ? AYAHS[surah - 1] : [];
@@ -90,6 +102,8 @@ export function AyahSheet({ s, lang, open, surah, from, to, marked, onClose, onR
                     </span>
                 </div>
 
+                {filled ? (
+                <>
                 <div className="ay-text-block">
                     {range.map((n) => (
                         <p key={n} className="ay-text" dir="rtl" lang="ar">
@@ -229,6 +243,8 @@ export function AyahSheet({ s, lang, open, surah, from, to, marked, onClose, onR
                 <button type="button" className="ay-close" onClick={onClose}>
                     {s.dismiss}
                 </button>
+                </>
+                ) : null}
             </div>
         </dialog>
         {/* Made when he asks for it: the share card draws the ayah into a picture, and none of

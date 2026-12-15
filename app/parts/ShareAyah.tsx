@@ -68,6 +68,17 @@ export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
     const [busy, setBusy] = useState(false);
     const [canShare, setCanShare] = useState(false);
     const [blobUrl, setBlobUrl] = useState('');
+    // The head goes up on the frame of the tap; the frame, the picture and the buttons follow on
+    // the next one. Filling it all in one frame kept the sheet off the screen for half a second.
+    const [filled, setFilled] = useState(false);
+    useLayoutEffect(() => {
+        if (!open) {
+            setFilled(false);
+            return undefined;
+        }
+        const frame = window.requestAnimationFrame(() => setFilled(true));
+        return () => window.cancelAnimationFrame(frame);
+    }, [open]);
     const [copied, setCopied] = useState(false);
     const [showText, setShowText] = useState(false);
     const textRef = useRef<HTMLParagraphElement | null>(null);
@@ -338,6 +349,8 @@ export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
                 <div className="share-head">
                     <span className="share-title">{s.shareImageTitle}</span>
                 </div>
+                {filled ? (
+                <>
                 <p className="sal-hint share-hint">{canShare ? s.shareImageHint : s.shareImageHold}</p>
                 <div className="share-frame">
                     {src ? <img className="share-img" src={src} alt={s.shareImageTitle} /> : <p className="sal-hint">{s.shareImageBusy}</p>}
@@ -363,6 +376,8 @@ export function ShareAyah({ s, lang, open, surah, ayah, onClose }: Props) {
                 <button type="button" className="ay-close" onClick={onClose}>
                     {s.dismiss}
                 </button>
+                </>
+                ) : null}
             </div>
         </dialog>
     );

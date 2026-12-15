@@ -82,7 +82,22 @@ export function SurahSheet({ lang, open, onClose, page, onGoPage, onGoAyah, mode
         if (!open || !searching) return undefined;
         let live = true;
         void import('../lib/quranSearch').then((mod) => {
-            if (live) setSearch(mod);
+            if (!live) return;
+            setSearch(mod);
+            // Warm the table while he is still looking at the field, so the first letter he types
+            // does not pay for it.
+            const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+                .requestIdleCallback;
+            const warm = () => {
+                try {
+                    mod.prepareSearch();
+                    mod.search('الله', 1);
+                } catch {
+                    // a warm-up that fails changes nothing
+                }
+            };
+            if (idle) idle(warm, { timeout: 1200 });
+            else window.setTimeout(warm, 200);
         });
         return () => {
             live = false;

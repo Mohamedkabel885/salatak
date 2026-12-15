@@ -6,6 +6,8 @@ import android.app.Activity;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Window;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.ValueCallback;
@@ -56,12 +58,12 @@ public class MainActivity extends BridgeActivity {
                 if (type == WebView.HitTestResult.EDIT_TEXT_TYPE) {
                     return false;
                 }
-                // The WebView's own long press proves the finger has been still for its timeout, so
-                // this is a second way into the same panel when the touch stream never reached the
-                // activity at all. The rest of the hold is waited out here.
+                // The WebView's own long press proves the finger has been still for its timeout
+                // (about half a second), which is already longer than HOLD_MS, so this second way
+                // into the panel opens at once: there is nothing left of the hold to wait for.
                 holdHandler.removeCallbacks(holdFire);
                 holdArmed = true;
-                holdHandler.postDelayed(holdFire, Math.max(0, HOLD_MS - 500));
+                holdHandler.postDelayed(holdFire, Math.max(0L, HOLD_MS - 500L));
                 return true;
             }
         });

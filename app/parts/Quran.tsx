@@ -387,6 +387,27 @@ export function QuranReader({
         return () => window.clearTimeout(timer);
     }, [focus]);
     const markOn = tap ?? flash;
+    // The band over the ayah is painted on the words themselves instead of being handed to the
+    // page as a prop. A prop would redraw a page of two hundred words to colour a line of them,
+    // and that redraw is the wait he felt between the press and the sheet.
+    useEffect(() => {
+        const paint = () => {
+            const keys = new Set<string>();
+            if (markOn) {
+                for (let n = markOn.from; n <= markOn.to; n += 1) keys.add(`${markOn.surah}:${n}`);
+            }
+            const words = document.querySelectorAll('.qur-read [data-ayah]');
+            for (let i = 0; i < words.length; i += 1) {
+                const el = words[i] as HTMLElement;
+                const key = el.dataset.ayah || '';
+                if (keys.has(key)) el.classList.add('is-active');
+                else el.classList.remove('is-active');
+            }
+        };
+        paint();
+        const frame = window.requestAnimationFrame(paint);
+        return () => window.cancelAnimationFrame(frame);
+    }, [markOn, page]);
 
     const swallowNextClick = () => {
         const swallow = (event: Event) => {
@@ -629,7 +650,7 @@ export function QuranReader({
                                         s={s}
                                         lang={lang}
                                         page={n}
-                                        active={live ? markOn : null}
+                                        active={null}
                                         onAyah={openAyah}
                                         onHold={openAyah}
                                         onClear={clearMark}
