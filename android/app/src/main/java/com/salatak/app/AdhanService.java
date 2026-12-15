@@ -12,6 +12,10 @@ import android.content.Context;
 import android.content.IntentFilter;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.media.MediaPlayer;
@@ -59,6 +63,14 @@ public class AdhanService extends Service {
     // The dua that follows the adhan, when the build ships one and he has it switched on.
     private String dua;
     private boolean playingDua;
+    // Turning the phone face down stops the adhan, like the stop button and the volume keys.
+    private SensorManager sensors;
+    private SensorEventListener tiltWatch;
+    // A wave or a lift must not stop it: the phone has to stay face down this long.
+    private static final long FACE_DOWN_HOLD_MS = 700L;
+    // Flat on the table, screen at the floor. Gravity along -z, and not lying on its edge.
+    private static final float FACE_DOWN_Z = -8.0f;
+    private static final float FACE_DOWN_TILT = 4.0f;
 
     private void holdVolumeKeys() {
         if (volumeWatch == null) {
@@ -95,6 +107,64 @@ public class AdhanService extends Service {
                 stopEverything();
             }
         });
+    }
+
+    private void watchFaceDown() {
+        if (tiltWatch != null) return;
+        sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (sensors == null) return;
+        Sensor gravity = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);
+        if (gravity == null) gravity = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (gravity == null) return;
+        final Handler handler = new Handler(Looper.getMainLooper());
+        tiltWatch = new SensorEventListener() {
+            private boolean waiting;
+
+            private final Runnable fire = () -> {
+                if (waiting) {
+                    waiting = false;
+                    stopEverything();
+                }
+            };
+
+            @Override
+            public void onSensorChanged(SensorEvent event) {
+                float x = event.values[0];
+                float y = event.values[1];
+                float z = event.values[2];
+                boolean down = z < FACE_DOWN_Z && Math.hypot(x, y) < FACE_DOWN_TILT;
+                if (down) {
+                    if (!waiting) {
+                        waiting = true;
+                        handler.postDelayed(fire, FACE_DOWN_HOLD_MS);
+                    }
+                } else if (waiting) {
+                    waiting = false;
+                    handler.removeCallbacks(fire);
+                }
+            }
+
+            @Override
+            public void onAccuracyChanged(Sensor sensor, int accuracy) {
+                // nothing to do
+            }
+        };
+        try {
+            sensors.registerListener(tiltWatch, gravity, SensorManager.SENSOR_DELAY_NORMAL);
+        } catch (Exception ignored) {
+            tiltWatch = null;
+        }
+    }
+
+    private void releaseFaceDown() {
+        if (sensors != null && tiltWatch != null) {
+            try {
+                sensors.unregisterListener(tiltWatch);
+            } catch (Exception ignored) {
+                // already gone
+            }
+        }
+        tiltWatch = null;
     }
 
     private void releaseVolumeKeys() {
@@ -147,6 +217,7 @@ public class AdhanService extends Service {
         }
         if (adhan != null && !adhan.isEmpty()) {
             holdVolumeKeys();
+            watchFaceDown();
             play(adhan);
         }
         return START_STICKY;
@@ -331,6 +402,7 @@ public class AdhanService extends Service {
         // an adhan that ran to its end.
         playingDua = false;
         dua = null;
+        releaseFaceDown();
         RINGING = false;
         tellScreen();
         releaseVolumeKeys();
