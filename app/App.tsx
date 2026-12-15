@@ -106,7 +106,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٧٦';
+const APP_VERSION = 'نسخة ١٧٧';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = { stage: 'checking' | 'downloading' | 'installing' | 'allow' | 'failed' | 'done'; pct: number | null };
@@ -1010,8 +1010,9 @@ export function App() {
     // in the order of the day. «لسه» leaves it unmarked, so it comes back next time.
     const [missedAsk, setMissedAsk] = useState<string[]>([]);
     const missedAsked = useRef(false);
-    // The question is held back while the Quran player is open: a modal over the player is the
-    // wrong moment for it. It waits there and comes the moment he leaves the player.
+    // The question is held back while the Quran player is open, and on every settings screen: a
+    // modal over a player or over the switches he is changing is the wrong moment for it. It waits
+    // there and comes the moment he leaves.
     const missedHeld = useRef<string[] | null>(null);
     useEffect(() => {
         if (!logReady || missedAsked.current) return;
@@ -1021,7 +1022,7 @@ export function App() {
             missedAsked.current = true;
             return;
         }
-        if (path === '/quran/listen') {
+        if (path === '/quran/listen' || path.startsWith('/settings')) {
             missedHeld.current = passed;
             return;
         }
@@ -2652,7 +2653,7 @@ export function App() {
                 </Callout>
             ) : null}
 
-            {missedAsk.length ? (
+            {missedAsk.length && !path.startsWith('/settings') ? (
                 <div className="miss-overlay">
                     <div className="miss-sheet" role="dialog" aria-modal="true">
                         <p className="miss-q">{`${t.missedAsk} ${prayerLabel(missedAsk[0])}؟`}</p>
