@@ -56,12 +56,14 @@ import { Sheet } from './parts/Sheet';
 import {
     adhanFileFor,
     ADHAN_DUA_FILE,
+    nativeAvailable,
     nativePowerStatus,
+    openNotificationSettings,
     requestBatteryExemption,
     requestExactAlarms,
     requestNotificationPermission,
     requestOverlayPermission,
-    scheduleNativeAlarms,
+    sendAlarmSettings,
     testNativeAlert,
     setNativeModal,
     setNativeSurface,
@@ -110,7 +112,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ١٩٧';
+const APP_VERSION = 'نسخة ١٩٨';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = {
@@ -705,10 +707,15 @@ export function App() {
         };
         void read().then((state) => {
             if (!live || !state) return;
+            // Notifications are asked for on their own: the battery sheet may already have been
+            // dismissed, and without notifications the adhan service cannot start at all.
+            if (!state.notifications && !notifyAsked.current) {
+                notifyAsked.current = true;
+                requestNotificationPermission();
+            }
             if (!state.ignoring && !powerAsked) {
                 setPowerSheet(true);
                 setPowerAsked(true);
-                if (!state.notifications) requestNotificationPermission();
             }
         });
         const onShow = () => {
@@ -741,30 +748,37 @@ export function App() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [todayKey]);
 
-    // The phone's own alarms: the same five times, and the same reminder before each one, handed
-    // to Android so they arrive with the app closed. In the browser this does nothing.
+    // The phone's alarms: the page hands over the settings it already has, and the phone works the
+    // week out and sets it. From here the adhan, the reminder before it and the iqama arrive with
+    // the app closed, and they do not need the page to be opened again.
     useEffect(() => {
+        if (!nativeAvailable()) return;
         const adhan = adhanOn && alertMode !== 'tone' ? adhanFileFor(muezzinId) : '';
-        const dua = adhan && adhanDua ? ADHAN_DUA_FILE : '';
-        // Every day in the window, not just today: the phone keeps these while the app is closed.
-        const alarms = alarmDays.flatMap((day) =>
-            PRAYER_KEYS.flatMap((key) => {
-                const cfg = remindEach[key] ?? { on: remindOn, lead: 15 };
-                const at = day.instants[key];
-                const list = [{ at, label: prayerLabel(key), adhan, dua }];
-                if (cfg.on && cfg.lead > 0) {
-                    // The reminder rings from the service with the clip he chose, and carries the
-                    // same words the page uses. The path has no leading slash: the service reads
-                    // it straight out of the APK's assets.
-                    const text = `${t.iqamaIn} ${lang === 'ar' ? arabicNumber(cfg.lead) : cfg.lead} ${t.minWord} ${t.onWord} ${prayerLabel(key)}`;
-                    list.push({ at: at - cfg.lead * 60000, label: prayerLabel(key), adhan: preAdhanSrc.replace(/^\/+/, ''), dua: '', text });
-                }
-                return list;
-            }),
-        );
-        scheduleNativeAlarms(alarms);
+        sendAlarmSettings({
+            lat: coords.lat,
+            lng: coords.lng,
+            tz,
+            fajrAngle: method.fajrAngle,
+            ishaAngle: method.ishaAngle ?? null,
+            ishaMinutes: method.ishaMinutes ?? 90,
+            asrFactor,
+            offsets: offsets ?? {},
+            remindEach: Object.fromEntries(
+                PRAYER_KEYS.map((key) => {
+                    const cfg = remindEach[key] ?? { on: remindOn, lead: 15 };
+                    return [key, { on: Boolean(cfg.on), lead: Number(cfg.lead) || 0 }];
+                }),
+            ),
+            iqamaOn: Boolean(iqama.on),
+            iqamaMin: Number(iqama.min) || 0,
+            adhanOn: Boolean(adhanOn && alertMode !== 'tone'),
+            adhan,
+            dua: adhan && adhanDua ? ADHAN_DUA_FILE : '',
+            preAdhan: preAdhanSrc.replace(/^\/+/, ''),
+            days: 7,
+        });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [alarmDays, alarmHour, remindOn, remindEach, adhanOn, alertMode, muezzinId, adhanDua, lang, t, preAdhanSrc]);
+    }, [alarmHour, coords.lat, coords.lng, tz, method.id, asrFactor, offsets, remindOn, remindEach, iqama.on, iqama.min, adhanOn, alertMode, muezzinId, adhanDua, preAdhanSrc]);
 
     // The wird nudge: once a day, at the time he set, while the page is open.
     const firedWird = useRef('');
@@ -2322,7 +2336,23 @@ export function App() {
     );
 
     const [testNote, setTestNote] = useState('');
+    const notifyAsked = useRef(false);
     const settingsAdhanPage = settingsSubPage(<>
+            {powerState && !powerState.notifications ? (
+                <p className="sal-danger">
+                    {lang === 'ar'
+                        ? 'الإشعارات مقفولة: الأذان مش هيشتغل والتنبيهات مش هتظهر لحد ما تفتحها.'
+                        : 'Notifications are off: the adhan and its reminders cannot run until they are on.'}
+                </p>
+            ) : null}
+            {powerState && !powerState.notifications ? (
+                <div className="sal-per-row">
+                    <span className="sal-per-name">{lang === 'ar' ? 'إشعارات التطبيق' : 'App notifications'}</span>
+                    <FileButton compact variant="primary" onClick={() => openNotificationSettings()}>
+                        {lang === 'ar' ? 'اسمح بالإشعارات' : 'Allow'}
+                    </FileButton>
+                </div>
+            ) : null}
             {powerState ? (
                 <div className="sal-per-row">
                     <span className="sal-per-name">{t.powerRow}</span>
@@ -2347,6 +2377,25 @@ export function App() {
             ) : null}
             {/* How many alarms are actually booked, and when the next one is due. A schedule that
                 came back empty shows a zero here instead of looking fine. */}
+            {powerState && powerState.planCounts ? (
+                <p className="sal-hint">
+                    {lang === 'ar' ? 'الجدولة' : 'Plan'}: {arabicNumber(powerState.planCounts.adhan ?? 0)} {lang === 'ar' ? 'أذان' : 'adhan'} ·{' '}
+                    {arabicNumber(powerState.planCounts.remind ?? 0)} {lang === 'ar' ? 'تنبيه' : 'reminder'} ·{' '}
+                    {arabicNumber(powerState.planCounts.iqama ?? 0)} {lang === 'ar' ? 'إقامة' : 'iqama'}
+                </p>
+            ) : null}
+            {powerState && powerState.lastFired ? (
+                <p className="sal-hint">
+                    {lang === 'ar' ? 'آخر منبه اتنفّذ' : 'Last alarm fired'}:{' '}
+                    {new Date(powerState.lastFired).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        day: '2-digit',
+                        month: '2-digit',
+                    })}
+                    {powerState.lastFiredLabel ? ` · ${powerState.lastFiredLabel}` : ''}
+                </p>
+            ) : null}
             {powerState ? (
                 <p className="sal-hint">
                     {lang === 'ar' ? 'المنبهات' : 'Alarms'}: {arabicNumber(powerState.scheduled ?? 0)}

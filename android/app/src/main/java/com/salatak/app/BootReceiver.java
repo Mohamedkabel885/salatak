@@ -20,7 +20,11 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
-            AlarmStore.apply(context, AlarmStore.load(context));
+            // Recomputed, not just replayed: a restart can land after a week away, and the stored
+            // list may have run out. The settings are on the phone, so the week is worked out here.
+            if (AlarmPlanner.plan(context) == 0) {
+                AlarmStore.apply(context, AlarmStore.load(context));
+            }
         }
     }
 }

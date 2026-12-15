@@ -195,6 +195,23 @@ public class SalatakPlugin extends Plugin {
     /** One request code of its own, outside the range the weekly list uses and cancels. */
     private static final int TEST_REQUEST = 1900;
 
+    /**
+     * The page's settings, not its times: the phone works the week out itself from the place, the
+     * method, the offsets and the lead times, and sets the alarms without needing the page again.
+     */
+    @PluginMethod
+    public void saveAlarmSettings(PluginCall call) {
+        Context context = getContext();
+        JSObject settings = call.getObject("settings");
+        AlarmPlanner.saveSettings(context, settings);
+        int count = AlarmPlanner.plan(context);
+        JSObject result = new JSObject();
+        result.put("scheduled", count);
+        result.put("exact", AlarmStore.exactAllowed(context));
+        result.put("lastPlan", AlarmPlanner.lastPlanAt(context));
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void schedule(PluginCall call) {
         Context context = getContext();
@@ -321,6 +338,10 @@ public class SalatakPlugin extends Plugin {
         status.put("adhanError", AlarmStore.lastError(getContext()));
         status.put("overlay", Settings.canDrawOverlays(getContext()));
         status.put("holdTrace", AlarmStore.trace(getContext()));
+        status.put("lastFired", AlarmStore.lastFiredAt(getContext()));
+        status.put("lastFiredLabel", AlarmStore.lastFiredLabel(getContext()));
+        status.put("lastPlan", AlarmPlanner.lastPlanAt(getContext()));
+        status.put("planCounts", AlarmPlanner.counts(getContext()));
         call.resolve(status);
     }
 
@@ -479,6 +500,27 @@ public class SalatakPlugin extends Plugin {
         call.resolve();
     }
 
+
+    /** The system screen where notifications for this app are switched on, for the settings row. */
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+        } catch (Exception failed) {
+            try {
+                Intent fallback = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                fallback.setData(android.net.Uri.parse("package:" + getContext().getPackageName()));
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(fallback);
+            } catch (Exception ignored) {
+                // nothing to open: the row still says notifications are off
+            }
+        }
+        call.resolve();
+    }
 
     /** The installed version, so the web side can compare it with the one on the site. */
     @PluginMethod

@@ -11,11 +11,31 @@ type NativeAlarm = { at: number; label: string; adhan: string; dua?: string; tex
 // path it has always handled. A slash would send it looking for a file on the disk instead.
 export const ADHAN_DUA_FILE = 'audio/adhan-dua.mp3';
 
+export type AlarmSettings = {
+    lat: number;
+    lng: number;
+    tz: string;
+    fajrAngle: number;
+    ishaAngle: number | null;
+    ishaMinutes: number;
+    asrFactor: number;
+    offsets: Record<string, number>;
+    remindEach: Record<string, { on: boolean; lead: number }>;
+    iqamaOn: boolean;
+    iqamaMin: number;
+    adhanOn: boolean;
+    adhan: string;
+    dua: string;
+    preAdhan: string;
+    days: number;
+};
+
 type SalatakPlugin = {
+    saveAlarmSettings?: (options: { settings: AlarmSettings }) => Promise<{ scheduled?: number; exact?: boolean; lastPlan?: number }>;
     schedule: (options: { alarms: NativeAlarm[] }) => Promise<void>;
     cancel: () => Promise<void>;
     canScheduleExact: () => Promise<{ allowed: boolean }>;
-    status: () => Promise<{ ignoring: boolean; notifications: boolean; exact?: boolean; scheduled?: number; next?: number; adhanError?: string; overlay?: boolean; holdTrace?: string }>;
+    status: () => Promise<{ ignoring: boolean; notifications: boolean; exact?: boolean; scheduled?: number; next?: number; adhanError?: string; overlay?: boolean; holdTrace?: string; lastFired?: number; lastFiredLabel?: string; lastPlan?: number; planCounts?: { adhan?: number; remind?: number; iqama?: number; perDay?: number[]; exact?: boolean } }>;
     overlayStatus: () => Promise<{ allowed: boolean }>;
     requestOverlay: () => Promise<void>;
     requestIgnoreBattery: () => Promise<void>;
@@ -38,6 +58,11 @@ export type NativePower = {
     scheduled?: number;
     /** When the nearest alarm still ahead is due, or 0 when none is booked. */
     next?: number;
+    /** When an alarm last actually arrived, and which prayer it was. */
+    lastFired?: number;
+    lastFiredLabel?: string;
+    /** When the phone last worked the week out for itself. */
+    lastPlan?: number;
     adhanError?: string;
 };
 
@@ -53,6 +78,16 @@ export function adhanFileFor(muezzinId: string): string {
     // from there. An absolute URL here would point at the page's own scheme (https://localhost),
     // which the phone's media player cannot open, and the adhan would arrive silent.
     return file.replace(/^\.\//, '');
+}
+
+/**
+ * Hands the phone the settings and lets it work the week out itself: the place, the method, the
+ * offsets and the lead times. From here the alarms do not depend on this page being opened again.
+ */
+export function sendAlarmSettings(settings: AlarmSettings): void {
+    const api = plugin();
+    if (!api || typeof api.saveAlarmSettings !== 'function') return;
+    void api.saveAlarmSettings({ settings }).catch(() => undefined);
 }
 
 /** Hands the next alarms to Android. A no-op in the browser, and never throws. */
@@ -106,6 +141,10 @@ export async function nativePowerStatus(): Promise<NativePower | null> {
             notifications: Boolean(state?.notifications),
             exact: typeof state?.exact === 'boolean' ? state.exact : undefined,
             scheduled: typeof state?.scheduled === 'number' ? state.scheduled : undefined,
+            lastFired: typeof state?.lastFired === 'number' && state.lastFired > 0 ? state.lastFired : undefined,
+            lastFiredLabel: typeof state?.lastFiredLabel === 'string' ? state.lastFiredLabel : undefined,
+            lastPlan: typeof state?.lastPlan === 'number' && state.lastPlan > 0 ? state.lastPlan : undefined,
+            planCounts: state?.planCounts && typeof state.planCounts === 'object' ? state.planCounts : undefined,
             next: typeof state?.next === 'number' ? state.next : undefined,
             adhanError: typeof state?.adhanError === 'string' && state.adhanError ? state.adhanError : undefined,
             overlay: typeof state?.overlay === 'boolean' ? state.overlay : undefined,
@@ -137,10 +176,17 @@ export function requestOverlayPermission(): void {
     void api.requestOverlay().catch(() => undefined);
 }
 
+/** Opens the system screen where this app's notifications are switched on. */
+export function openNotificationSettings(): void {
+    const api = plugin() as (SalatakPlugin & { openNotificationSettings?: () => Promise<void> }) | null;
+    if (!api || typeof api.openNotificationSettings !== 'function') return;
+    void api.openNotificationSettings().catch(() => undefined);
+}
+
 /** Asks for notifications on Android 13 and later. */
 export function requestNotificationPermission(): void {
     const api = plugin();
-    if (!api) return;
+    if (!api || typeof api.requestNotifications !== 'function') return;
     void api.requestNotifications().catch(() => undefined);
 }
 

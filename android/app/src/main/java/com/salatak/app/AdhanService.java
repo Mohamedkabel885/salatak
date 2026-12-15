@@ -211,6 +211,8 @@ public class AdhanService extends Service {
         // A reminder before the prayer rings from here like the adhan, with the words it carries:
         // the same sound, the same stop button, the same volume keys and face down stop. When the
         // phone hands it over long after its time, the notice says it is late.
+        // Recorded before anything can fail: this is the proof the alarm itself arrived.
+        AlarmStore.noteFired(this, label == null ? "" : label);
         boolean isReminder = text != null && !text.isEmpty();
         if (isReminder && (adhan == null || adhan.isEmpty())) {
             // Nothing to play: the notice still goes up rather than the reminder vanishing.

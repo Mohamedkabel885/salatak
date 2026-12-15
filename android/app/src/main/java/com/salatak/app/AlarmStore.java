@@ -21,6 +21,8 @@ public final class AlarmStore {
     private static final String KEY_EXACT = "exact";
     private static final String KEY_ERROR = "adhan_error";
     private static final String KEY_TRACE = "holdTrace";
+    private static final String KEY_LAST_FIRED = "lastFired";
+    private static final String KEY_LAST_FIRED_LABEL = "lastFiredLabel";
     private static final int BASE_REQUEST = 1100;
     public static final int MAX_ALARMS = 80;
 
@@ -68,6 +70,22 @@ public final class AlarmStore {
 
     public static String trace(Context context) {
         return prefs(context).getString(KEY_TRACE, "");
+    }
+
+    /** When an alarm actually arrived, and which prayer it was. The settings row shows it. */
+    public static void noteFired(Context context, String label) {
+        prefs(context).edit()
+                .putLong(KEY_LAST_FIRED, System.currentTimeMillis())
+                .putString(KEY_LAST_FIRED_LABEL, label == null ? "" : label)
+                .apply();
+    }
+
+    public static long lastFiredAt(Context context) {
+        return prefs(context).getLong(KEY_LAST_FIRED, 0L);
+    }
+
+    public static String lastFiredLabel(Context context) {
+        return prefs(context).getString(KEY_LAST_FIRED_LABEL, "");
     }
 
     /** The adhan played after all: the old reason is not true any more, so it goes away. */

@@ -359,6 +359,18 @@ body { background: var(--ds-page); }
 .sal-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .sal-hint, .sal-muted { margin: 0; font-size: 12px; color: var(--ds-ink-3); }
 .sal-warn { margin: 0; font-size: 13px; color: var(--ds-red); }
+/* The one warning that changes what happens: with notifications off the service cannot start, so
+   there is no adhan at all. It is a band rather than a line so it cannot be read past. */
+.sal-danger {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ds-red);
+    background: color-mix(in srgb, var(--ds-red) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ds-red) 34%, transparent);
+}
 .sal-note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ds-ink-2); }
 .sal-chime { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 
@@ -947,6 +959,9 @@ body { background: var(--ds-page); }
 }
 .ms-zoom-hint { margin-top: 6px; text-align: center; }
 :root {
+    /* The one colour that means "this will not work until you fix it". It had no value at all
+       before, so every warning line in the app printed in the ordinary ink colour. */
+    --ds-red: #b3261e;
     /* The paper the mushaf page is printed on: the same tokens everywhere, so the reader, the
        sheet and the space around a turning page are one colour and never the window's. */
     --ms-paper: #fbf6ea;
@@ -955,6 +970,7 @@ body { background: var(--ds-page); }
     --ms-rule: rgba(154, 123, 69, 0.34);
 }
 :root[data-theme='dark'] {
+    --ds-red: #ffb4ab;
     --ms-paper: #171310;
     --ms-ink: #f0e7d7;
     --ms-orn: #b99658;

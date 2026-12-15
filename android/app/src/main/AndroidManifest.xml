@@ -44,6 +44,7 @@
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <!-- A restart or an update clears every alarm; this sets them again from the copy kept on
              the phone, so the adhan does not wait for the app to be opened. -->
+        <receiver android:name=".PlanReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
