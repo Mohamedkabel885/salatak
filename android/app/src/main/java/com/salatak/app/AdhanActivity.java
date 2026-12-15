@@ -1,7 +1,12 @@
 package com.salatak.app;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Handler;
+import android.os.Looper;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -29,6 +34,16 @@ public class AdhanActivity extends Activity {
     private static final int TEAL = Color.rgb(45, 145, 122);
 
     private TextView title;
+
+    // The screen exists for as long as the adhan does. When the sound ends - finished, muted with
+    // the volume keys, stopped from the notification - it goes, and he is left wherever he was.
+    private final BroadcastReceiver ended = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            finish();
+        }
+    };
+    private boolean watching;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,23 +84,6 @@ public class AdhanActivity extends Activity {
         titleParams.topMargin = dp(18);
         root.addView(title, titleParams);
 
-        Button listen = new Button(this);
-        listen.setText("اسمع");
-        listen.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        listen.setTextColor(SURFACE);
-        listen.setBackgroundColor(TEAL);
-        listen.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                // He accepted it: the sound stays, the screen goes.
-                finish();
-            }
-        });
-        LinearLayout.LayoutParams listenParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(64));
-        listenParams.topMargin = dp(36);
-        root.addView(listen, listenParams);
-
         Button stop = new Button(this);
         stop.setText("إيقاف");
         stop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
@@ -99,11 +97,53 @@ public class AdhanActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
-        stopParams.topMargin = dp(12);
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(64));
+        stopParams.topMargin = dp(36);
         root.addView(stop, stopParams);
 
         setContentView(root);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (!watching) {
+            watching = true;
+            IntentFilter filter = new IntentFilter(AdhanService.ACTION_ENDED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(ended, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(ended, filter);
+            }
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (watching) {
+            watching = false;
+            try {
+                unregisterReceiver(ended);
+            } catch (Exception ignored) {
+                // already gone
+            }
+        }
+        super.onStop();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // A screen that arrives after the sound has already stopped has nothing to say: it closes
+        // itself rather than sitting over the app until he dismisses it.
+        if (!AdhanService.RINGING) {
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!AdhanService.RINGING && !isFinishing()) finish();
+                }
+            }, 1200);
+        }
     }
 
     private int dp(int value) {

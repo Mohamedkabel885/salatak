@@ -28,6 +28,10 @@ public class AdhanService extends Service {
 
     public static final String ACTION_START = "com.salatak.app.START";
     public static final String ACTION_STOP = "com.salatak.app.STOP";
+    /** Told to the screen that came up over the app: the sound is over, so it goes too. */
+    public static final String ACTION_ENDED = "com.salatak.app.ADHAN_ENDED";
+    /** Whether a sound is playing right now, for a screen that came up late and needs to know. */
+    public static volatile boolean RINGING = false;
     private static final String CHANNEL = "salatak_adhan";
     private static final int NOTIFICATION_ID = 7101;
 
@@ -39,13 +43,8 @@ public class AdhanService extends Service {
     // stops the sound instead of turning the volume up or down. It works with the app closed,
     // because the sound lives here in the service and not in the page.
     private MediaSession session;
-    // What the notification says and which button it offers. While the sound is playing it is
-    // «إيقاف»; once the adhan has finished, or was muted with the volume keys, or could not play at
-    // all, the sound is gone and the only useful thing left is «استماع».
-    private boolean ringing;
+    // The prayer the adhan is for, kept so the notification can say it.
     private String label;
-    private String adhanSource;
-    private static final String PREFS = "salatak_adhan";
 
     private void holdVolumeKeys() {
         if (session != null) return;
@@ -57,13 +56,12 @@ public class AdhanService extends Service {
         session.setPlaybackToRemote(new VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 100) {
             @Override
             public void onAdjustVolume(int direction) {
-                // He silenced it: the sound stops, the notification stays with «استماع».
-                finishSound("اتكتم الأذان");
+                stopEverything();
             }
 
             @Override
             public void onSetVolumeTo(int volume) {
-                finishSound("اتكتم الأذان");
+                stopEverything();
             }
         });
     }
@@ -89,19 +87,9 @@ public class AdhanService extends Service {
         String label = intent != null ? intent.getStringExtra("label") : null;
         String adhan = intent != null ? intent.getStringExtra("adhan") : null;
         this.label = label;
-        this.adhanSource = adhan;
-        // Kept on the phone so «استماع» can play the same adhan again from the notification, long
-        // after the page that scheduled it has gone.
-        try {
-            getSharedPreferences(PREFS, MODE_PRIVATE)
-                    .edit()
-                    .putString("label", label == null ? "" : label)
-                    .putString("adhan", adhan == null ? "" : adhan)
-                    .apply();
-        } catch (Exception ignored) {
-            // without it the listen button simply has nothing to replay
-        }
-        ringing = adhan != null && !adhan.isEmpty();
+        // A service that is up means an adhan is in progress, sound or no sound: the screen that
+        // came up over the app stays while this is true.
+        RINGING = true;
         startForeground(NOTIFICATION_ID, buildNotification());
         // Over whatever he had open, but only once he has allowed it: without that the system
         // refuses an activity started from here, and the notification's full screen intent still
@@ -190,9 +178,8 @@ public class AdhanService extends Service {
 
     private void reportFailure(String why) {
         AlarmStore.noteError(this, why);
-        // Nothing played, so the sound never reached him: the button is «استماع», not «إيقاف».
-        ringing = false;
-        quietNote = "الأذان مش قادر يشتغل";
+        AlarmStore.clearError(this);
+        AlarmStore.noteError(this, why);
         releaseVolumeKeys();
         refresh();
     }
@@ -219,12 +206,12 @@ public class AdhanService extends Service {
             player.setOnPreparedListener((mp) -> {
                 // It is about to play, so whatever the last attempt failed with is no longer true.
                 AlarmStore.clearError(this);
-                ringing = true;
+                RINGING = true;
                 mp.start();
                 refresh();
             });
-            // The adhan finished on its own: the sound is over, so the button becomes «استماع».
-            player.setOnCompletionListener(mp -> finishSound("خلص الأذان"));
+            // The adhan is over: the notification and the screen go with it.
+            player.setOnCompletionListener(mp -> stopEverything());
             player.setOnErrorListener((mp, what, extra) -> {
                 reportFailure("player error " + what);
                 return true;
@@ -257,51 +244,29 @@ public class AdhanService extends Service {
         stop.setAction(ActionReceiver.ACTION_STOP);
         PendingIntent stopIntent = PendingIntent.getBroadcast(
                 this, 2, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Intent listen = new Intent(this, ActionReceiver.class);
-        listen.setAction(ActionReceiver.ACTION_LISTEN);
-        PendingIntent listenIntent = PendingIntent.getBroadcast(
-                this, 4, listen, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL)
+        // One answer to an adhan: stop it. Nothing here offers to play it again.
+        return new NotificationCompat.Builder(this, CHANNEL)
                 .setContentTitle(label == null || label.isEmpty() ? "الصلاة" : label)
+                .setContentText("حان وقت الصلاة")
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setOngoing(true)
-                .setContentIntent(openIntent);
-        if (ringing) {
-            builder.setContentText("حان وقت الصلاة")
-                    .setFullScreenIntent(fullIntent, true)
-                    .addAction(0, "إيقاف", stopIntent);
-        } else {
-            // Nothing is playing, so a button that stops would stop nothing. The one thing left to
-            // do with an adhan he did not hear is to hear it.
-            builder.setContentText(quietNote == null ? "الأذان خلص" : quietNote)
-                    .addAction(0, "استماع", listenIntent);
-        }
-        return builder.build();
+                .setContentIntent(openIntent)
+                .setFullScreenIntent(fullIntent, true)
+                .addAction(0, "إيقاف", stopIntent)
+                .build();
     }
 
-    /** The note under the title once the sound is over: why it is over. */
-    private String quietNote;
-
-    /** The sound is over but the adhan still matters: the notification stays, with «استماع». */
-    private void finishSound(String note) {
-        ringing = false;
-        quietNote = note;
-        // Nothing is playing any more, so the session that held the volume keys lets them go.
-        releaseVolumeKeys();
-        if (player != null) {
-            try {
-                player.stop();
-            } catch (Exception ignored) {
-                // already stopped
-            }
-            player.release();
-            player = null;
+    /** Tells the full screen that came up over the app that there is nothing left to show. */
+    private void tellScreen() {
+        try {
+            Intent ended = new Intent(ACTION_ENDED);
+            ended.setPackage(getPackageName());
+            sendBroadcast(ended);
+        } catch (Exception ignored) {
+            // a screen that misses it still closes when the service goes
         }
-        closeAsset();
-        AlarmStore.clearError(this);
-        refresh();
     }
 
     /** Re-draws the notification the service is already showing. */
@@ -311,6 +276,8 @@ public class AdhanService extends Service {
     }
 
     private void stopEverything() {
+        RINGING = false;
+        tellScreen();
         releaseVolumeKeys();
         if (player != null) {
             try {
