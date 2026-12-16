@@ -34,6 +34,8 @@ public class AdhanActivity extends Activity {
     private static final int TEAL = Color.rgb(45, 145, 122);
 
     private TextView title;
+    /** The longest a full-screen adhan can stay up, whatever happens to the sound. */
+    private static final long MAX_MS = 5L * 60L * 1000L;
 
     // The screen exists for as long as the adhan does. When the sound ends - finished, muted with
     // the volume keys, stopped from the notification - it goes, and he is left wherever he was.
@@ -102,6 +104,14 @@ public class AdhanActivity extends Activity {
         root.addView(stop, stopParams);
 
         setContentView(root);
+        // The screen belongs to the adhan and to nothing else: if the service goes without saying
+        // so, this still closes rather than sitting over his phone with no sound behind it.
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                finish();
+            }
+        }, MAX_MS);
     }
 
     @Override

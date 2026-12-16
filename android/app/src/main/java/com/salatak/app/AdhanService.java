@@ -71,6 +71,8 @@ public class AdhanService extends Service {
     private boolean reminder;
     private String noteText;
     private boolean playingDua;
+    /** Whether the last file actually started, which is what decides if a screen is worth showing. */
+    private boolean playStarted;
     // Turning the phone face down stops the adhan, like the stop button and the volume keys.
     private SensorManager sensors;
     private SensorEventListener tiltWatch;
@@ -240,7 +242,7 @@ public class AdhanService extends Service {
         // Over whatever he had open, but only once he has allowed it: without that the system
         // refuses an activity started from here, and the notification's full screen intent still
         // brings the same screen up when the phone is locked.
-        if (!isReminder && Settings.canDrawOverlays(this)) {
+        if (!isReminder && Settings.canDrawOverlays(this) && playStarted) {
             Intent over = new Intent(this, AdhanActivity.class);
             over.putExtra("label", label);
             over.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -252,7 +254,25 @@ public class AdhanService extends Service {
         }
         holdVolumeKeys();
         watchFaceDown();
-        play(adhan);
+        playStarted = play(adhan);
+        if (!playStarted) {
+            // Nothing to play: no screen and no silence pretending to be an adhan. The reason is
+            // kept for the settings row and the notification is taken down.
+            AlarmStore.noteError(this, "تعذر تشغيل الصوت");
+            endNow();
+            return START_NOT_STICKY;
+        }
+        // The screen is opened only now, after the sound is really going.
+        if (!isReminder && Settings.canDrawOverlays(this)) {
+            Intent over = new Intent(this, AdhanActivity.class);
+            over.putExtra("label", label);
+            over.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            try {
+                startActivity(over);
+            } catch (Exception ignored) {
+                // the notification is still there with its own stop button
+            }
+        }
         return START_STICKY;
     }
 
@@ -366,10 +386,11 @@ public class AdhanService extends Service {
         refresh();
     }
 
-    private void play(String url) {
+    /** Starts a file. Answers false when nothing could be started, so the caller can stop here. */
+    private boolean play(String url) {
         if (url == null || url.isEmpty()) {
             reportFailure("no adhan file");
-            return;
+            return false;
         }
         try {
             if (player != null) {
@@ -383,7 +404,7 @@ public class AdhanService extends Service {
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build());
             if (!setSource(url)) {
-                return;
+                return false;
             }
             player.setOnPreparedListener((mp) -> {
                 // It is about to play, so whatever the last attempt failed with is no longer true.
@@ -409,10 +430,18 @@ public class AdhanService extends Service {
                 return true;
             });
             player.prepareAsync();
+            return true;
         } catch (Exception error) {
             // The notification stays, and the reason is written down where the app can show it.
             reportFailure(String.valueOf(error.getMessage()));
+            return false;
         }
+    }
+
+    /** Ends the whole thing at once: sound, notification, and the screen that came up over the app. */
+    private void endNow() {
+        tellScreen();
+        stopEverything();
     }
 
     private Notification buildNotification() {

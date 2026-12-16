@@ -27,6 +27,8 @@ public final class AlarmPlanner {
     private static final String[] LABELS = {"الفجر", "الظهر", "العصر", "المغرب", "العشاء"};
     /** One slot a day, well outside the range the weekly list uses. */
     private static final int PLAN_REQUEST = 1850;
+    /** The iqama's own clip, read straight out of the APK's assets. */
+    private static final String IQAMA_CLIP = "audio/iqama/qad-qamat.mp3";
 
     private AlarmPlanner() {
     }
@@ -67,6 +69,9 @@ public final class AlarmPlanner {
         if (Double.isNaN(lat) || Double.isNaN(lng)) {
             // No place yet: nothing can be computed, and pretending otherwise would set alarms at
             // the wrong minute. The page sends the place the moment it has one.
+            // Nothing can be computed without a place, and an old list left on the phone would go
+            // on firing alarms that no longer match anything. It is cleared rather than replayed.
+            AlarmStore.save(context, new JSONArray());
             AlarmStore.noteError(context, "لا يوجد مكان محفوظ");
             return 0;
         }
@@ -114,7 +119,8 @@ public final class AlarmPlanner {
                 if (iqamaOn) {
                     int minutes = iqamaMin == null ? 0 : iqamaMin.optInt(key, 0);
                     if (minutes > 0) {
-                        if (put(list, time + minutes * 60000L, LABELS[k], "", "", "الإقامة الآن · " + LABELS[k])) counts[2] += 1;
+                        // The iqama is a sound, not a line of text: قد قامت الصلاة ships in the APK.
+                        if (put(list, time + minutes * 60000L, LABELS[k], IQAMA_CLIP, "", "")) counts[2] += 1;
                     }
                 }
             }
