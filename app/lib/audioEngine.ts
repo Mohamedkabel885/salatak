@@ -9,7 +9,7 @@
 // starting it on the context, with a media element kept as the fallback where the context is
 // unavailable. Both paths answer to the same interface, so the seek bar works either way.
 
-import { loadAudioBytes } from './mediaCache';
+import { loadAudioBytes, removeCached } from './mediaCache';
 
 export type AudioPlayerKind = 'webaudio' | 'element';
 
@@ -161,8 +161,23 @@ class HybridPlayer implements AudioPlayer {
             return this.loadElement(url);
         }
         try {
-            const loaded = await loadAudioBytes(url);
-            const decoded = await c.decodeAudioData(loaded.bytes);
+            let loaded = await loadAudioBytes(url);
+            let decoded: AudioBuffer;
+            try {
+                decoded = await c.decodeAudioData(loaded.bytes.slice(0));
+            } catch (bad) {
+                // A file on the shelf that will not decode is a file that was stored wrong (a cut
+                // connection, a half-written answer). It is thrown away and fetched once more, so
+                // a "downloaded" surah plays again without him deleting and re-downloading it.
+                if (loaded.note === 'cache') {
+                    pushDiag('shelf ✗ refetch');
+                    await removeCached(url);
+                    loaded = await loadAudioBytes(url);
+                    decoded = await c.decodeAudioData(loaded.bytes.slice(0));
+                } else {
+                    throw bad;
+                }
+            }
             // A jump that landed while this file was still downloading owns the sound now:
             // this one must not install its buffer, start audio or fall back to the element.
             if (this.loadId !== id) {
@@ -244,8 +259,23 @@ class HybridPlayer implements AudioPlayer {
         const c = audioContext();
         if (!c) return 0;
         try {
-            const loaded = await loadAudioBytes(url);
-            const decoded = await c.decodeAudioData(loaded.bytes);
+            let loaded = await loadAudioBytes(url);
+            let decoded: AudioBuffer;
+            try {
+                decoded = await c.decodeAudioData(loaded.bytes.slice(0));
+            } catch (bad) {
+                // A file on the shelf that will not decode is a file that was stored wrong (a cut
+                // connection, a half-written answer). It is thrown away and fetched once more, so
+                // a "downloaded" surah plays again without him deleting and re-downloading it.
+                if (loaded.note === 'cache') {
+                    pushDiag('shelf ✗ refetch');
+                    await removeCached(url);
+                    loaded = await loadAudioBytes(url);
+                    decoded = await c.decodeAudioData(loaded.bytes.slice(0));
+                } else {
+                    throw bad;
+                }
+            }
             if (this.buffers.size > 6) {
                 const oldest = this.buffers.keys().next().value;
                 if (oldest) this.buffers.delete(oldest);

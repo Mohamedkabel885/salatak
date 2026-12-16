@@ -207,13 +207,19 @@ export async function downloadFile(
         const response = await fetch(url);
         if (!response.ok || !response.body) return { ok: false, bytes: 0 };
         const total = Number(response.headers.get('content-length') || 0);
-        const stored = shelf.put(url, response.clone());
+        // The bytes are collected first and stored only once the stream has finished: a file put
+        // on the shelf as it arrives can be left half-written when the connection drops, and a
+        // half-written file plays as silence for ever after, under a "downloaded" tick.
+        const chunks: Uint8Array[] = [];
         const reader = response.body.getReader();
         let bytes = 0;
         for (;;) {
             const chunk = await reader.read();
             if (chunk.done) break;
-            bytes += chunk.value ? chunk.value.byteLength : 0;
+            if (chunk.value) {
+                chunks.push(chunk.value);
+                bytes += chunk.value.byteLength;
+            }
             onProgress?.(bytes, total);
             if (shouldStop?.()) {
                 try {
@@ -221,12 +227,18 @@ export async function downloadFile(
                 } catch {
                     // the stream was already gone
                 }
-                await stored.catch(() => undefined);
                 await shelf.delete(url);
                 return { ok: false, bytes };
             }
         }
-        await stored;
+        if (total > 0 && bytes !== total) {
+            // The answer said how big it was and it is not that big: nothing goes on the shelf.
+            await shelf.delete(url);
+            return { ok: false, bytes };
+        }
+        await shelf.put(url, new Response(new Blob(chunks), {
+            headers: { 'Content-Type': response.headers.get('content-type') || 'audio/mpeg' },
+        }));
         void trimShelf(shelf);
         return { ok: true, bytes };
     } catch {
