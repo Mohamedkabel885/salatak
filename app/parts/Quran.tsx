@@ -304,9 +304,9 @@ export function QuranReader({
         if (!d || !d.live) return;
         const live = liveRef.current;
         const lower = sideOf(d.dir);
-        // 180 ms, not 260: the same curve, the same slide, less time spent waiting for a page he
-        // has already asked for. Nothing else about the turn changes.
-        const easing = 'transform 180ms cubic-bezier(0.25, 0, 0.2, 1)';
+        // 350 ms: his own number for how long a page should take to come in. The curve is the one
+        // the turn has always used; only the time it runs for changed.
+        const easing = 'transform 350ms cubic-bezier(0.25, 0, 0.2, 1)';
         const p = commit ? 1 : 0;
         if (live) {
             live.style.transition = easing;

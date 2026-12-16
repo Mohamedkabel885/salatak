@@ -86,6 +86,16 @@ export const SURAH_RECITERS: SurahReciter[] = [
     { id: 'ayman-sowaid-64kbps', name: 'أيمن سويد', folder: 'Ayman_Sowaid_64kbps' },
     { id: 'warsh-warsh-ibrahim-aldosary-128kbps', name: 'إبراهيم الدوسري (رواية ورش)', folder: 'warsh/warsh_ibrahim_aldosary_128kbps' },
     {
+        // everyayah, per ayah, like the rest of this list: 001001, 002255 and 036001 were each
+        // fetched and answered with audio/mpeg before he went in.
+        id: 'mustafa-ismail',
+        name: 'مصطفى إسماعيل',
+        folder: 'Mustafa_Ismail_48kbps',
+        // The folder only carries ١، ٢ and ٤٦–١١٤: 003001 through 045001 answer 404, so the other
+        // surahs are never offered instead of being offered and then failing to play.
+        surahs: [1, 2, ...Array.from({ length: 114 - 46 + 1 }, (_, i) => 46 + i)],
+    },
+    {
         id: 'muhammad-luhaidan',
         name: 'محمد اللحيدان',
         folder: '',
@@ -138,7 +148,10 @@ export function isStreamReciter(id: string) {
 /** The surahs a reciter really has, or all of them for the per-ayah hosts. */
 export function surahsOf(id: string): number[] {
     const reciter = surahReciterOf(id);
-    return reciter.kind === 'surah' && reciter.surahs ? reciter.surahs : Array.from({ length: 114 }, (_, i) => i + 1);
+    // A reciter that says which surahs it has keeps to them, whether it streams one file or one
+    // ayah file at a time.
+    if (reciter.surahs && reciter.surahs.length > 0) return reciter.surahs;
+    return Array.from({ length: 114 }, (_, i) => i + 1);
 }
 
 /** The single file for a whole surah, for the reciters that are served that way. */

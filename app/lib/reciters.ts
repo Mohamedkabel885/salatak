@@ -109,6 +109,15 @@ export const RECITERS: Reciter[] = [
         country_en: 'Kuwait',
         sources: [every('Alafasy_128kbps'), islam(128, 'ar.alafasy')],
     },
+    {
+        id: 'mustafa_ismail',
+        ar: 'مصطفى إسماعيل',
+        en: 'Mustafa Ismail',
+        country_ar: 'مصر',
+        country_en: 'Egypt',
+        // Checked against everyayah: 001001.mp3 and 002255.mp3 both answer with audio/mpeg.
+        sources: [every('Mustafa_Ismail_48kbps')],
+    },
 ];
 
 export function reciterOf(id: string) {
