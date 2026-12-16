@@ -73,6 +73,11 @@ public class AdhanService extends Service {
     private boolean playingDua;
     /** Whether the last file actually started, which is what decides if a screen is worth showing. */
     private boolean playStarted;
+    // The dua is meant to follow the adhan's own end. That end is announced by the player, and a
+    // player that is cut off, or handed off by the phone, may never announce it. The backstop is
+    // the same handover on a clock, so the dua comes either way and never twice.
+    private final Handler handoff = new Handler(Looper.getMainLooper());
+    private final Runnable backstop = () -> followWithDua();
     // Turning the phone face down stops the adhan, like the stop button and the volume keys.
     private SensorManager sensors;
     private SensorEventListener tiltWatch;
@@ -194,6 +199,13 @@ public class AdhanService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            // The system restarted the service on its own, with nothing to play. An adhan that was
+            // cut off is not worth faking, and play(null) here would have stopped the service and
+            // taken any follow-on sound with it.
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_STOP.equals(action)) {
             // A stop can arrive on a service that was started in the foreground, and the system
@@ -238,19 +250,6 @@ public class AdhanService extends Service {
             startForeground(NOTIFICATION_ID, buildNotification());
         } catch (Exception refused) {
             AlarmStore.noteError(this, "الإشعارات مقفولة");
-        }
-        // Over whatever he had open, but only once he has allowed it: without that the system
-        // refuses an activity started from here, and the notification's full screen intent still
-        // brings the same screen up when the phone is locked.
-        if (!isReminder && Settings.canDrawOverlays(this) && playStarted) {
-            Intent over = new Intent(this, AdhanActivity.class);
-            over.putExtra("label", label);
-            over.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            try {
-                startActivity(over);
-            } catch (Exception ignored) {
-                // the notification is still there with its own stop button
-            }
         }
         holdVolumeKeys();
         watchFaceDown();
@@ -380,8 +379,6 @@ public class AdhanService extends Service {
 
     private void reportFailure(String why) {
         AlarmStore.noteError(this, why);
-        AlarmStore.clearError(this);
-        AlarmStore.noteError(this, why);
         releaseVolumeKeys();
         refresh();
     }
@@ -412,18 +409,23 @@ public class AdhanService extends Service {
                 RINGING = true;
                 mp.start();
                 refresh();
+                // The adhan knows how long it is. The dua is due when that runs out, whether or
+                // not the player gets to say so itself.
+                int total = mp.getDuration();
+                if (!playingDua && dua != null && !dua.isEmpty() && total > 0) {
+                    handoff.removeCallbacks(backstop);
+                    handoff.postDelayed(backstop, total + 600L);
+                }
             });
             // The adhan is over. If a dua follows it, that plays next and everything closes when
             // the dua ends; otherwise the notification and the screen go with the adhan.
             player.setOnCompletionListener(mp -> {
-                if (!playingDua && dua != null && !dua.isEmpty()) {
-                    playingDua = true;
-                    String next = dua;
-                    // Off the player's own callback before that player is released.
-                    new Handler(Looper.getMainLooper()).post(() -> play(next));
+                if (playingDua) {
+                    // The dua has ended too: everything goes with it.
+                    stopEverything();
                     return;
                 }
-                stopEverything();
+                followWithDua();
             });
             player.setOnErrorListener((mp, what, extra) -> {
                 reportFailure("player error " + what);
@@ -436,6 +438,30 @@ public class AdhanService extends Service {
             reportFailure(String.valueOf(error.getMessage()));
             return false;
         }
+    }
+
+    /**
+     * The handover after the adhan. Reached from the player's own end and from the backstop, so it
+     * has to be the only place that starts the dua: the flag is set before anything else happens,
+     * and whichever call arrives second does nothing.
+     */
+    private void followWithDua() {
+        if (playingDua) return;
+        handoff.removeCallbacks(backstop);
+        String next = dua;
+        if (next == null || next.isEmpty()) {
+            stopEverything();
+            return;
+        }
+        playingDua = true;
+        handoff.post(() -> {
+            // Posted, not run inside the player's own callback: the player that just ended is
+            // released and replaced here, and that must not happen under its own callback.
+            if (!play(next)) {
+                AlarmStore.noteError(this, "تعذر تشغيل الدعاء");
+                stopEverything();
+            }
+        });
     }
 
     /** Ends the whole thing at once: sound, notification, and the screen that came up over the app. */
@@ -506,6 +532,7 @@ public class AdhanService extends Service {
         // Stopped by him, or by the volume keys: nothing follows. The dua is only what comes after
         // an adhan that ran to its end.
         playingDua = false;
+        handoff.removeCallbacks(backstop);
         dua = null;
         reminder = false;
         noteText = null;

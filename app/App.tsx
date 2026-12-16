@@ -112,7 +112,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 // Icons for the Quran tab's cards, kept next to the page that uses them.
 // Bumped with every publish so a report of "it did not change" can be matched to a build.
-const APP_VERSION = 'نسخة ٢٠٢';
+const APP_VERSION = 'نسخة ٢٠٣';
 
 /** Where the About row has got to with the update it is running in place. */
 type AboutUpdate = {
