@@ -1,8 +1,8 @@
 {
-  "versionCode": 41,
-  "versionName": "3.26",
-  "apk": "https://mohamedkabel885.github.io/salatak/native/salatak-3.26.apk",
-  "sha256": "f73ed90d4222e9acda6289db2c1df6a4212b0ce1d0584776b57f4dda9ea113ad",
-  "size": 21869680,
-  "notes": "إصلاحات التنزيل والتشغيل: الملف بيتحقق من طوله قبل الحفظ، والسورة التالفة بتتحمّل تاني لوحدها."
+  "versionCode": 43,
+  "versionName": "3.28",
+  "apk": "https://mohamedkabel885.github.io/salatak/native/salatak-3.28.apk",
+  "sha256": "462dee9f619cac9f87f588ef673f63bfde436472f14d0236d4864d37e3c78d8e",
+  "size": 21874636,
+  "notes": "إصلاحات: صور الشيوخ تظهر من أول فتحة، إيقاف للتنزيل مع نسبة ثابتة، إيقاف مؤقت في سماع الأذكار، وزرار التحديث بقى يقول السبب لما يفشل."
 }
