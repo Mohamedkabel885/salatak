@@ -1,8 +1,8 @@
 {
-  "versionCode": 43,
-  "versionName": "3.28",
-  "apk": "https://mohamedkabel885.github.io/salatak/native/salatak-3.28.apk",
-  "sha256": "462dee9f619cac9f87f588ef673f63bfde436472f14d0236d4864d37e3c78d8e",
-  "size": 21874636,
-  "notes": "إصلاحات: صور الشيوخ تظهر من أول فتحة، إيقاف للتنزيل مع نسبة ثابتة، إيقاف مؤقت في سماع الأذكار، وزرار التحديث بقى يقول السبب لما يفشل."
+  "versionCode": 44,
+  "versionName": "3.29",
+  "apk": "https://mohamedkabel885.github.io/salatak/native/salatak-3.29.apk",
+  "sha256": "a99c596b4d74f6681dfddbf5eac7796e1852a671c8ce4da3950f6c6c74369af5",
+  "size": 21877664,
+  "notes": "التشغيل بيبدأ بعد ثواني بدل ما يستنى الملف كله، صورة محمد عبادة، عدّاد الأذكار بيقول المطلوب، وزرار إيقاف للتنزيل."
 }
