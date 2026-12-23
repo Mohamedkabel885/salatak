@@ -1,0 +1,97 @@
+name: Publish verified Salatak 3.42 APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/tmp/publish-salatak-3.42' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Verify parts and assemble the APK
+        id: assemble
+        shell: bash
+        run: |
+          set -euo pipefail
+          parts=(
+            native/parts/salatak-3.42.part01
+            native/parts/salatak-3.42.part02
+            native/parts/salatak-3.42.part03
+            native/parts/salatak-3.42.part04
+            native/parts/salatak-3.42.part05
+          )
+          sizes=(6000000 6000000 6000000 6000000 4099696)
+          hashes=(
+            38e3ea26063df445f9f7a0d9128cde458627da14972350ecf70751c9f08183a4
+            47638b219788eda57b35d1dbe74aa6acc3918bf09e041e778b1a0c265bf8e43e
+            fcda471f7dd006782e86b5503463e979be347c614d6c58aec61776b840bf1d25
+            6e3e731f79535e880b6cd154d5af025e167adb3c30ce13e7ea83f693b7375ffe
+            50ae03b09ff2892706525c0999676151edfd44f71992d24c0aefa6abfe81a798
+          )
+          for i in "${!parts[@]}"; do
+            test -f "${parts[$i]}"
+            test "$(wc -c < "${parts[$i]}" | tr -d ' ')" = "${sizes[$i]}"
+            actual_part_hash="$(sha256sum "${parts[$i]}" | cut -d' ' -f1)"
+            test "$actual_part_hash" = "${hashes[$i]}"
+          done
+          apk="$RUNNER_TEMP/salatak-3.42.apk"
+          cat "${parts[@]}" > "$apk"
+          test "$(wc -c < "$apk" | tr -d ' ')" = "28099696"
+          actual_hash="$(sha256sum "$apk" | cut -d' ' -f1)"
+          test "$actual_hash" = "cfa9353bd53746228d6c1faa896e2fe4b653431618f37f0e8bbb7f23be65fbf5"
+          echo "apk_file=$apk" >> "$GITHUB_OUTPUT"
+          echo "Verified size and SHA-256 for all five parts and the assembled APK."
+
+      - name: Commit only the APK to main
+        shell: bash
+        env:
+          APK_FILE: ${{ steps.assemble.outputs.apk_file }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git checkout -B main origin/main
+          python3 - <<'PY'
+          import json
+          with open('native/version.json', encoding='utf-8') as stream:
+              feed = json.load(stream)
+          if feed.get('versionCode') != 44 or feed.get('versionName') != '3.29':
+              raise SystemExit('Refusing to publish because native/version.json is no longer 3.29.')
+          PY
+          if git cat-file -e origin/main:native/salatak-3.42.apk 2>/dev/null; then
+            echo 'Refusing to overwrite an existing 3.42 APK.'
+            exit 1
+          fi
+          install -m 0644 "$APK_FILE" native/salatak-3.42.apk
+          git add -- native/salatak-3.42.apk
+          staged="$(git diff --cached --name-only)"
+          test "$staged" = 'native/salatak-3.42.apk'
+          git diff --cached --quiet -- native/version.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish Salatak 3.42 APK [skip ci]'
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = 'native/salatak-3.42.apk'
+          git push origin HEAD:main
+          echo "Published APK commit $(git rev-parse HEAD)."
+
+      - name: Request the GitHub Pages build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          response_code="$(curl --silent --show-error --output "$RUNNER_TEMP/pages-build-response.json" --write-out '%{http_code}' \
+            --request POST \
+            --header 'Accept: application/vnd.github+json' \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'X-GitHub-Api-Version: 2026-03-10' \
+            'https://api.github.com/repos/Mohamedkabel885/salatak/pages/builds')"
+          test "$response_code" = '201'
+          echo "Requested Pages build; HTTP $response_code."
