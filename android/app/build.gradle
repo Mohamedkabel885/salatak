@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
 
+def signingPropertiesFile = new File(System.getProperty('user.home'), '.config/salatak/keystore.properties')
+def signingProperties = new Properties()
+if (signingPropertiesFile.isFile()) {
+    signingPropertiesFile.withInputStream { signingProperties.load(it) }
+}
+def signingPropertyNames = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']
+def hasReleaseSigning = signingPropertiesFile.isFile() &&
+    signingPropertyNames.every { signingProperties.getProperty(it) }
+
+
 android {
     namespace "com.salatak.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -17,17 +27,21 @@ android {
         }
     }
     signingConfigs {
-        release {
-            storeFile file('../keystore/salatak-release.jks')
-            storePassword 'sE29GOO9AL1CdSUZwnfXKKnI'
-            keyAlias 'salatak'
-            keyPassword 'sE29GOO9AL1CdSUZwnfXKKnI'
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(signingProperties.getProperty('storeFile'))
+                storePassword signingProperties.getProperty('storePassword')
+                keyAlias signingProperties.getProperty('keyAlias')
+                keyPassword signingProperties.getProperty('keyPassword')
+            }
         }
     }
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.release
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
