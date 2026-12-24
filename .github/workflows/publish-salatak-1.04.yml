@@ -1,0 +1,230 @@
+name: Publish verified Salatak 1.04 APK
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Choose whether to publish the APK, update the feed, or rebuild Pages
+        required: true
+        type: choice
+        options:
+          - publish_apk
+          - update_feed
+          - rebuild_pages
+        default: publish_apk
+permissions:
+  contents: write
+  pages: write
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/tmp/publish-salatak-1.04' && github.event.inputs.operation == 'publish_apk' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Check chunks and assemble APK
+        id: assemble
+        shell: bash
+        run: |
+          set -euo pipefail
+          chunks=(
+            native/parts/salatak-1.04.chunk0
+            native/parts/salatak-1.04.chunk1
+          )
+          sizes=(12500000 11345607)
+          hashes=(
+            52ba1d34974bc254766f94e4157142d30922794551ad52f6af0b75ef3d0a7d43
+            97da12210827917846ebb1c8a7a688bc16eb9ba51ad8e3725a3476e47a845933
+          )
+          for i in "${!chunks[@]}"; do
+            test -f "${chunks[$i]}"
+            test "$(wc -c < "${chunks[$i]}" | tr -d ' ')" = "${sizes[$i]}"
+            actual_chunk_hash="$(sha256sum "${chunks[$i]}" | cut -d' ' -f1)"
+            test "$actual_chunk_hash" = "${hashes[$i]}"
+          done
+          apk="$RUNNER_TEMP/salatak-1.04.apk"
+          cat "${chunks[@]}" > "$apk"
+          test "$(wc -c < "$apk" | tr -d ' ')" = "23845607"
+          actual_apk_hash="$(sha256sum "$apk" | cut -d' ' -f1)"
+          test "$actual_apk_hash" = "86c4c3205072765ec71735026b0b78bee170f03fe88cecc64250df11351efdee"
+          echo "apk_file=$apk" >> "$GITHUB_OUTPUT"
+          echo "Verified both chunks and the assembled 1.04 APK."
+
+      - name: Commit only the APK to main
+        shell: bash
+        env:
+          APK_FILE: ${{ steps.assemble.outputs.apk_file }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git checkout -B main origin/main
+          python3 - <<'PY'
+          import json
+          with open('native/version.json', encoding='utf-8') as stream:
+              feed = json.load(stream)
+          expected = {
+              'versionCode': 70,
+              'versionName': '1.03',
+              'apk': 'https://mohamedkabel885.github.io/salatak/native/salatak-1.03.apk',
+              'sha256': 'e1eae87569bb5ab2d8da43f74d854f048120e2ad89c2cf644d850cff7112390e',
+              'size': 24791303,
+          }
+          for key, value in expected.items():
+              if feed.get(key) != value:
+                  raise SystemExit(f'Refusing to publish because native/version.json is no longer at the expected 1.03 state: {key}.')
+          PY
+          if git cat-file -e origin/main:native/salatak-1.04.apk 2>/dev/null; then
+            echo 'Refusing to overwrite an existing 1.04 APK.'
+            exit 1
+          fi
+          install -m 0644 "$APK_FILE" native/salatak-1.04.apk
+          git add -- native/salatak-1.04.apk
+          staged="$(git diff --cached --name-only)"
+          test "$staged" = 'native/salatak-1.04.apk'
+          git diff --cached --quiet -- native/version.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish Salatak 1.04 APK [skip ci]'
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = 'native/salatak-1.04.apk'
+          git push origin HEAD:main
+          echo "Published APK commit $(git rev-parse HEAD)."
+
+      - name: Request the GitHub Pages build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          response_code="$(curl --silent --show-error --output "$RUNNER_TEMP/pages-build-response.json" --write-out '%{http_code}' \
+            --request POST \
+            --header 'Accept: application/vnd.github+json' \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'X-GitHub-Api-Version: 2026-03-10' \
+            'https://api.github.com/repos/Mohamedkabel885/salatak/pages/builds')"
+          test "$response_code" = '201'
+          echo "Requested Pages build; HTTP $response_code."
+
+  update_feed:
+    if: ${{ github.ref == 'refs/heads/tmp/publish-salatak-1.04' && github.event.inputs.operation == 'update_feed' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Verify the published APK and update the feed on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git checkout -B main origin/main
+          test "$(wc -c < native/salatak-1.04.apk | tr -d ' ')" = '23845607'
+          test "$(sha256sum native/salatak-1.04.apk | cut -d' ' -f1)" = '86c4c3205072765ec71735026b0b78bee170f03fe88cecc64250df11351efdee'
+          python3 - <<'PY'
+          import json
+          path = 'native/version.json'
+          with open(path, encoding='utf-8') as stream:
+              feed = json.load(stream)
+          expected = {
+              'versionCode': 70,
+              'versionName': '1.03',
+              'apk': 'https://mohamedkabel885.github.io/salatak/native/salatak-1.03.apk',
+              'sha256': 'e1eae87569bb5ab2d8da43f74d854f048120e2ad89c2cf644d850cff7112390e',
+              'size': 24791303,
+              'notes': 'تحديث جديد',
+          }
+          for key, value in expected.items():
+              if feed.get(key) != value:
+                  raise SystemExit(f'Refusing to update the feed because version.json changed: {key}.')
+          new_feed = {
+              'versionCode': 71,
+              'versionName': '1.04',
+              'apk': 'https://mohamedkabel885.github.io/salatak/native/salatak-1.04.apk',
+              'sha256': '86c4c3205072765ec71735026b0b78bee170f03fe88cecc64250df11351efdee',
+              'size': 23845607,
+              'notes': 'تحديث جديد',
+          }
+          with open(path, 'w', encoding='utf-8') as stream:
+              json.dump(new_feed, stream, ensure_ascii=False, indent=1)
+              stream.write('\n')
+          PY
+          git add -- native/version.json
+          staged="$(git diff --cached --name-only)"
+          test "$staged" = 'native/version.json'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish native feed 1.04 [skip ci]'
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = 'native/version.json'
+          git push origin HEAD:main
+          echo "Published feed commit $(git rev-parse HEAD)."
+
+      - name: Request the GitHub Pages build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          response_code="$(curl --silent --show-error --output "$RUNNER_TEMP/pages-build-response.json" --write-out '%{http_code}' \
+            --request POST \
+            --header 'Accept: application/vnd.github+json' \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'X-GitHub-Api-Version: 2026-03-10' \
+            'https://api.github.com/repos/Mohamedkabel885/salatak/pages/builds')"
+          test "$response_code" = '201'
+          echo "Requested Pages build; HTTP $response_code."
+
+  rebuild_pages:
+    if: ${{ github.ref == 'refs/heads/main' && github.event.inputs.operation == 'rebuild_pages' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main after the feed update
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Verify feed and APK before rebuilding Pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          with open('native/version.json', encoding='utf-8') as stream:
+              feed = json.load(stream)
+          expected = {
+              'versionCode': 71,
+              'versionName': '1.04',
+              'apk': 'https://mohamedkabel885.github.io/salatak/native/salatak-1.04.apk',
+              'sha256': '86c4c3205072765ec71735026b0b78bee170f03fe88cecc64250df11351efdee',
+              'size': 23845607,
+              'notes': 'تحديث جديد',
+          }
+          for key, value in expected.items():
+              if feed.get(key) != value:
+                  raise SystemExit(f'Refusing Pages rebuild: unexpected {key} in version.json.')
+          PY
+          test "$(wc -c < native/salatak-1.04.apk | tr -d ' ')" = '23845607'
+          test "$(sha256sum native/salatak-1.04.apk | cut -d' ' -f1)" = '86c4c3205072765ec71735026b0b78bee170f03fe88cecc64250df11351efdee'
+
+      - name: Request the GitHub Pages build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          response_code="$(curl --silent --show-error --output "$RUNNER_TEMP/pages-build-response.json" --write-out '%{http_code}' \
+            --request POST \
+            --header 'Accept: application/vnd.github+json' \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'X-GitHub-Api-Version: 2026-03-10' \
+            'https://api.github.com/repos/Mohamedkabel885/salatak/pages/builds')"
+          test "$response_code" = '201'
+          echo "Requested Pages build; HTTP $response_code."
